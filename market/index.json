@@ -83,7 +83,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/Lime634/dsh-scribe",
-            "commit": "3f2dd2cf787b8479166db062113dd8ef3aa53072"
+            "commit": "d0fe82fe3fb3dee6d2ea67d85267560d49ad8bbc"
           },
           "engines": {}
         }
