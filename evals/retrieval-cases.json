@@ -1,0 +1,194 @@
+[
+  {
+    "target": "agent-engineering/procedures/单独的长上下文微调阶段.md",
+    "phrasing": "jargon",
+    "q": "模型原来一次只能读四千个 token，想扩到一万六，怎么训练才不把成本推上去？"
+  },
+  {
+    "target": "agent-engineering/procedures/单独的长上下文微调阶段.md",
+    "phrasing": "plain",
+    "q": "想把模型的输入长度从四千提到一万六，直接继续训会不会太贵？"
+  },
+  {
+    "target": "agent-engineering/procedures/字符级随机切分.md",
+    "phrasing": "jargon",
+    "q": "准备训练语料时，怎么随机截掉一段开头或中间，概率取多大合适？"
+  },
+  {
+    "target": "agent-engineering/procedures/字符级随机切分.md",
+    "phrasing": "plain",
+    "q": "做代码数据增广时，怎么随机删掉文件开头或中间一段？删的比例取多少？"
+  },
+  {
+    "target": "agent-engineering/procedures/句子不截断分块.md",
+    "phrasing": "jargon",
+    "q": "把长文切块时碰到超长句子，是从中间硬切还是整句挪到下一块？"
+  },
+  {
+    "target": "agent-engineering/procedures/句子不截断分块.md",
+    "phrasing": "plain",
+    "q": "切 chunk 时一句话特别长、超过块大小，该硬切断还是整句放下一块？"
+  },
+  {
+    "target": "agent-engineering/decisions/增大-RoPE-基期.md",
+    "phrasing": "jargon",
+    "q": "把位置编码的底数从一万改成一百万，为什么不选另一种缩放方式？"
+  },
+  {
+    "target": "agent-engineering/decisions/增大-RoPE-基期.md",
+    "phrasing": "plain",
+    "q": "上下文加长以后，位置编码那边的参数要怎么调？"
+  },
+  {
+    "target": "agent-engineering/facts/逐步计算的误差累积.md",
+    "phrasing": "jargon",
+    "q": "单步只有九成正确率，连续做几十步为什么几乎不可能全对？"
+  },
+  {
+    "target": "agent-engineering/facts/逐步计算的误差累积.md",
+    "phrasing": "plain",
+    "q": "为什么让模型自己一步步算，步骤一多就全错？"
+  },
+  {
+    "target": "agent-engineering/procedures/基于执行的奖励设计.md",
+    "phrasing": "jargon",
+    "q": "给 agent 定奖励时，最后看任务有没有做成，只完成一部分怎么给分？不可行的任务呢？"
+  },
+  {
+    "target": "agent-engineering/procedures/基于执行的奖励设计.md",
+    "phrasing": "plain",
+    "q": "强化学习里奖励怎么设计？只看最后任务成没成，部分完成算分吗？"
+  },
+  {
+    "target": "agent-engineering/facts/丢弃概率的两个端点.md",
+    "phrasing": "jargon",
+    "q": "子词切分时把丢弃率设成 0 和 1，结果差在哪？"
+  },
+  {
+    "target": "agent-engineering/facts/丢弃概率的两个端点.md",
+    "phrasing": "plain",
+    "q": "BPE 分词时随机丢字符，丢多少合适？全丢和一点不丢会怎样？"
+  },
+  {
+    "target": "agent-engineering/procedures/同行评审训练奖励模型.md",
+    "phrasing": "jargon",
+    "q": "想训练一个给科研想法打分的奖励模型，能不能拿真实审稿记录当数据？"
+  },
+  {
+    "target": "agent-engineering/procedures/同行评审训练奖励模型.md",
+    "phrasing": "plain",
+    "q": "能不能用期刊审稿意见训练一个模型，给新算法点子打分？"
+  },
+  {
+    "target": "dsh-scribe-findings/facts/抽取成本.md",
+    "phrasing": "jargon",
+    "q": "让 agent 跑一篇论文的要点提取，大概要多少钱？一次实验总开销呢？"
+  },
+  {
+    "target": "dsh-scribe-findings/facts/抽取成本.md",
+    "phrasing": "plain",
+    "q": "这套蒸馏流程跑一篇论文，钱包要掉多少？"
+  },
+  {
+    "target": "dsh-scribe-findings/facts/裁判翻转率基线.md",
+    "phrasing": "jargon",
+    "q": "同一个模型当评审，同一份材料跑两遍，结论会变吗？变的比例有多大？"
+  },
+  {
+    "target": "dsh-scribe-findings/facts/裁判翻转率基线.md",
+    "phrasing": "plain",
+    "q": "让模型给自己的产出打分，前后评两次，分数会飘吗？"
+  },
+  {
+    "target": "dsh-scribe-findings/decisions/单段预算定-2600.md",
+    "phrasing": "jargon",
+    "q": "为了省 token 把每段允许的字数调小，真的划算吗？会先损失什么？"
+  },
+  {
+    "target": "dsh-scribe-findings/decisions/单段预算定-2600.md",
+    "phrasing": "plain",
+    "q": "把每段字数压小能省钱吗？会不会少写东西？"
+  },
+  {
+    "target": "local-okf/procedures/切段要按行兜底.md",
+    "phrasing": "jargon",
+    "q": "网页正文几乎没空行，分段时会整篇挤成一段，有什么兜底办法？"
+  },
+  {
+    "target": "local-okf/procedures/切段要按行兜底.md",
+    "phrasing": "plain",
+    "q": "从网页抓的文章，分段出来变成一整坨，怎么办？"
+  },
+  {
+    "target": "agent-engineering/procedures/滑动窗口切片.md",
+    "phrasing": "plain",
+    "q": "代码库有几百个文件，想做个按代码片段搜索的工具，切块时前后两段要不要重叠一截？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/procedures/按损失下降筛选调用.md",
+    "phrasing": "plain",
+    "q": "想让模型自己学会什么时候该查外部资料，怎么判断这次查了到底有没有用？",
+    "holdout": true
+  },
+  {
+    "target": "local-okf/procedures/工具输出过滤规则.md",
+    "phrasing": "plain",
+    "q": "程序跑完回了几十 KB 的日志，想省掉没用的部分；光看里面有没有错误提示字样来决定要不要留住，会不会误判？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/facts/注意力代价随长度二次增长.md",
+    "phrasing": "plain",
+    "q": "上下文从一千字拉到一万字，机器开销是按比例涨，还是涨得更凶？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/facts/参数化记忆导致事实错误.md",
+    "phrasing": "plain",
+    "q": "模型没联网、只靠训练时记下的东西回答，为什么还会把不存在的事说得有鼻子有眼？",
+    "holdout": true
+  },
+  {
+    "target": "dsh-scribe-findings/facts/保留率误差约五个点.md",
+    "phrasing": "plain",
+    "q": "让评审模型判断一条内容该留还是该删，同一个判断重复跑，结果会稳定吗？上下浮动多少算正常？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/decisions/检索外包给搜索引擎.md",
+    "phrasing": "plain",
+    "q": "想让助手回答新鲜事，是自己爬一批资料建库来查，还是直接借现成的网页查找？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/decisions/小而简单的动作集.md",
+    "phrasing": "plain",
+    "q": "让智能体改代码，是直接把整个终端交给它随便敲命令，还是只给它看文件、找内容、改文件这几样固定操作？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/decisions/上下文当受限内存.md",
+    "phrasing": "plain",
+    "q": "对话越聊越长，模型一次能看的内容快满了，能不能像电脑管理存储那样，把旧的先挪出去、要用时再搬回来？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/constraints/生成程序需沙箱执行.md",
+    "phrasing": "plain",
+    "q": "让模型写段代码然后直接在本机跑，会不会出事？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/constraints/API-响应须为单一文本.md",
+    "phrasing": "plain",
+    "q": "外部服务返回给模型的可以是嵌套的 JSON 对象吗，还是只能给一段字符串？",
+    "holdout": true
+  },
+  {
+    "target": "agent-engineering/constraints/部署型-agent-的三项要求.md",
+    "phrasing": "plain",
+    "q": "要把对话助手放到实际业务里接客，它得同时满足哪些条件才算能用？",
+    "holdout": true
+  }
+]

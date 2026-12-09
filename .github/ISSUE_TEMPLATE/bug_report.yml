@@ -1,0 +1,45 @@
+name: Bug 报告
+description: 报告一个可复现的问题
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢报告。请尽量给最小复现——一段能触发的命令，或一份最小的输入文档。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 插件版本（`package.json` 里的 version）与 DSH 版本
+      placeholder: "0.1.0 / DSH x.y.z"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 有报错就把完整错误贴上来
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现
+      description: 命令、输入文档片段、或触发它的那段对话
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: lint
+    attributes:
+      label: lint 输出（涉及知识包时）
+      description: 运行 `node cli.js lint <包目录>` 的结果
+      render: shell
+    validations:
+      required: false

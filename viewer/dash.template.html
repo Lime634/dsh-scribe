@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识库 · dsh-scribe</title>
+<style>/*__TOKENS__*/</style>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--sb-bg); color: var(--sb-text);
+  font: var(--sb-fs-body)/1.6 var(--sb-font); font-variant-numeric: tabular-nums;
+}
+a { color: inherit; text-decoration: none; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: var(--sb-pad) var(--sb-pad) 20px; }
+header { display: flex; align-items: center; gap: var(--sb-sp-2); flex-wrap: wrap; margin-bottom: var(--sb-gap); }
+header .sp { flex: 1; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sb-sp-2); margin-bottom: var(--sb-gap); }
+.cards { display: flex; gap: var(--sb-sp-2); flex-wrap: wrap; }
+.card {
+  display: flex; gap: var(--sb-sp-2); align-items: center; padding: 9px 11px; min-width: 240px;
+  border: 1px solid var(--sb-border-soft); border-radius: var(--sb-radius); background: var(--sb-surface-2);
+  cursor: pointer; font: inherit; color: inherit; text-align: left;
+}
+.card:hover { border-color: var(--sb-border); }
+.card-title { font-size: var(--sb-fs-body); color: var(--sb-text-2); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-sub { color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.list li {
+  display: flex; gap: var(--sb-sp-2); align-items: baseline; padding: 5px 0;
+  border-bottom: 1px dashed var(--sb-border-soft);
+  font-size: var(--sb-fs-body); color: var(--sb-text-2);
+}
+.list li:last-child { border-bottom: 0; }
+.list .n { color: var(--sb-muted); font-size: var(--sb-fs-meta); min-width: 18px; }
+.list .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+details { margin-top: var(--sb-sp-3); }
+summary { cursor: pointer; color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+.detail { margin-top: 7px; color: var(--sb-muted); font-size: var(--sb-fs-meta); line-height: 1.9; }
+
+/* 嵌在会话标签页里时：去掉页面外壳，只留内容 */
+body[data-embed="1"] .wrap { padding: var(--sb-pad); max-width: none; }
+body[data-embed="1"] .chrome { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="chrome">
+    <h1 class="sb-title">知识库</h1>
+    <span class="sb-muted" id="lib"></span>
+    <span class="sp"></span>
+    <span class="sb-muted">更新于 <b id="updated"></b></span>
+    <a class="sb-btn" href="/okf/sample" target="_blank" rel="noopener">看示例</a>
+    <button class="sb-btn" onclick="location.reload()">刷新</button>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="sb-card" style="margin-bottom:12px">
+    <h2 class="sb-sect" style="margin-top:0">本会话的成果 <span class="hint" id="artifacts-hint"></span></h2>
+    <ol class="list" id="artifacts"></ol>
+  </section>
+
+  <section class="sb-card" style="margin-bottom:12px">
+    <h2 class="sb-sect" style="margin-top:0">库构成 <span class="hint" id="disabled-hint"></span></h2>
+    <div class="cards" id="packs"></div>
+  </section>
+
+  <section class="sb-card">
+    <details id="activity">
+      <summary id="activity-summary">活动明细</summary>
+      <div class="detail" id="activity-body"></div>
+    </details>
+    <p class="sb-muted">
+      这些记录说明知识<strong>被喂进去、被查过、被读过</strong>；它<strong>不能</strong>证明结论因此改变——
+      要证明后者得做 A/B 对照（同一问题、开/关知识库，比答案）。日志记的是"有没有参与"，不是"有没有用"。
+    </p>
+  </section>
+</div>
+<script>window.DASH = __DASH_DATA__;</script>
+<script>/*__DASH_JS__*/</script>
+</body>
+</html>

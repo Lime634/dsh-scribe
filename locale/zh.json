@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "知识库 (dsh-scribe)",
+    "description": "把会话与文档蒸馏成可交付的 OKF 知识包：每条带逐字引文与可点开的出处，概念不可改写，召回是显式动作。右侧面板可翻库、体检、看检索质量。",
+    "detail": "docs/DETAIL.md"
+  }
+}

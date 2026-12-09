@@ -1,0 +1,242 @@
+/*
+ * 看图页的样式：只保留"树"特有的部分，其余全部交给共享层（tokens.css 里的 .sb-*）。
+ *
+ * 三处界面（右侧面板 / 仪表盘 / 这里）现在共用同一套表面、边框、字号与控制尺寸，
+ * 所以这份文件里不再出现具体色值——出现一次就多一处跟主题脱节的隐患。
+ */
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--sb-font);
+  font-size: var(--sb-fs-body);
+  color: var(--sb-text);
+  background: var(--sb-bg);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ---- 顶栏 ---- */
+header {
+  display: flex;
+  align-items: center;
+  gap: var(--sb-sp-3);
+  padding: var(--sb-pad);
+  background: var(--sb-surface);
+  border-bottom: 1px solid var(--sb-border);
+  flex-shrink: 0;
+}
+.title { display: flex; align-items: baseline; gap: var(--sb-sp-2); min-width: 0; }
+.title strong { font-size: var(--sb-fs-title); font-weight: 600; }
+.controls { display: flex; align-items: center; gap: var(--sb-sp-2); margin-left: auto; }
+.controls #search { width: 220px; }
+.controls select { width: auto; }
+#hit-count { min-width: 56px; }
+
+/* ---- 主体：左树右详情 ---- */
+main { display: flex; flex: 1; min-height: 0; }
+#tree {
+  flex: 1 1 60%;
+  background: var(--sb-surface);
+  border-right: 1px solid var(--sb-border);
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sb-pad);
+}
+#detail {
+  flex: 0 0 40%;
+  overflow-y: auto;
+  padding: var(--sb-pad);
+  background: var(--sb-surface);
+}
+#detail-empty { text-align: center; margin-top: 40px; }
+
+/* ---- 详情 ---- */
+.detail-header { margin-bottom: var(--sb-sp-3); }
+.detail-header h1 { font-size: 17px; margin: 6px 0 2px; font-weight: 600; }
+.type-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--sb-radius-sm);
+  font-size: var(--sb-fs-meta);
+  font-weight: 600;
+  color: #fff;
+  background: var(--sb-accent);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+dl.frontmatter {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  row-gap: 5px;
+  column-gap: var(--sb-sp-3);
+  margin: var(--sb-sp-2) 0 var(--sb-sp-3);
+  font-size: var(--sb-fs-body);
+}
+dl.frontmatter dt { color: var(--sb-muted); font-weight: 500; }
+dl.frontmatter dd { margin: 0; color: var(--sb-text-2); }
+dl.frontmatter a { color: var(--sb-accent); word-break: break-all; }
+
+.tag {
+  display: inline-block;
+  padding: 1px 6px;
+  margin: 0 4px 2px 0;
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-surface-2);
+  color: var(--sb-text-2);
+  font-size: var(--sb-fs-meta);
+}
+
+.badges { display: flex; flex-wrap: wrap; gap: var(--sb-sp-1); margin: var(--sb-sp-2) 0 var(--sb-sp-1); }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  font-size: var(--sb-fs-meta);
+  color: var(--sb-text-2);
+  background: var(--sb-surface-2);
+}
+/* 状态与信任层：用一个小色点表达，不再用整块彩色底（深色下彩色底会发灰） */
+.badge::before {
+  content: "";
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--sb-muted);
+}
+.badge.status-stable::before { background: #10b981; }
+.badge.status-draft::before { background: #f59e0b; }
+.badge.status-deprecated::before { background: var(--sb-muted); }
+.badge.trust-unverified::before { background: var(--sb-muted); }
+.badge.trust-machine-confirmed::before { background: #2563eb; }
+.badge.trust-human-reviewed::before { background: #6d28d9; }
+.badge.stale::before { background: #ef4444; }
+.badge.fresh::before { background: #10b981; }
+.badge.status-deprecated { text-decoration: line-through; }
+
+.sources-list { padding-left: 16px; margin: 0; }
+.sources-list li { margin: 1px 0; }
+
+hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb-sp-3) 0; }
+
+#detail-body { font-size: var(--sb-fs-body); line-height: 1.6; color: var(--sb-text-2); }
+#detail-body h1 { font-size: 15px; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--sb-border-soft); color: var(--sb-text); }
+#detail-body h2 { font-size: 13.5px; margin: 12px 0 4px; color: var(--sb-text); }
+#detail-body h3 { font-size: var(--sb-fs-body); margin: 10px 0 4px; color: var(--sb-text); }
+#detail-body p { margin: 6px 0; }
+#detail-body code {
+  background: var(--sb-surface-2);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: var(--sb-fs-meta);
+  font-family: var(--sb-mono);
+}
+#detail-body pre {
+  background: var(--sb-surface-2);
+  color: var(--sb-text);
+  padding: 9px 11px;
+  border-radius: var(--sb-radius-sm);
+  overflow-x: auto;
+  font-size: var(--sb-fs-meta);
+}
+#detail-body pre code { background: transparent; padding: 0; }
+#detail-body ul, #detail-body ol { padding-left: 20px; margin: 6px 0; }
+#detail-body li { margin: 2px 0; }
+#detail-body table { border-collapse: collapse; margin: 8px 0; }
+#detail-body th, #detail-body td { border: 1px solid var(--sb-border-soft); padding: 4px 8px; font-size: var(--sb-fs-meta); }
+#detail-body a.internal, #detail-body a.external { color: var(--sb-accent); cursor: pointer; }
+#detail-body .figure { color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+
+#detail-backlinks { margin-top: var(--sb-sp-4); }
+#detail-backlinks h2 { font-size: var(--sb-fs-body); color: var(--sb-text-2); margin-bottom: 6px; }
+#detail-backlinks ul { padding-left: 18px; }
+#detail-backlinks a { color: var(--sb-accent); cursor: pointer; }
+
+/* ---- 面包屑 ---- */
+#crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--sb-sp-1);
+  padding: 6px var(--sb-pad);
+  background: var(--sb-surface);
+  border-bottom: 1px solid var(--sb-border);
+  flex-shrink: 0;
+  font-size: var(--sb-fs-body);
+  overflow-x: auto;
+}
+.crumb {
+  color: var(--sb-accent); white-space: nowrap; cursor: pointer;
+  border: 0; background: transparent; padding: 2px 4px;
+  border-radius: var(--sb-radius-sm); font: inherit; font-size: var(--sb-fs-body);
+}
+.crumb:hover { background: var(--sb-surface-2); }
+.crumb.last { color: var(--sb-text); font-weight: 600; cursor: default; }
+.crumb-sep { color: var(--sb-muted); }
+
+/* ---- 树 ---- */
+.tree-svg { width: 100%; height: 100%; max-height: calc(100vh - 150px); }
+.tree-label { font-size: 15px; font-weight: 500; fill: var(--sb-on-color); pointer-events: none; letter-spacing: .02em; }
+.tag-label { font-size: var(--sb-fs-body); fill: var(--sb-on-color); }
+.sector { cursor: pointer; transition: fill-opacity .12s ease; }
+.sector:hover { fill-opacity: .62 !important; }
+.root-disc { fill: var(--sb-surface-2); cursor: pointer; }
+.root-count { font-size: 26px; font-weight: 700; fill: var(--sb-text); pointer-events: none; }
+.root-name { font-size: var(--sb-fs-meta); fill: var(--sb-muted); pointer-events: none; }
+.leaf-tick, .leaf-spoke { cursor: pointer; }
+.leaf-tick { stroke-width: 2; }
+.leaf-spoke { stroke-width: 1.2; opacity: .55; }
+.leaf-tick:hover { stroke-width: 4; }
+.leaf-spoke:hover { stroke-width: 3; opacity: 1; }
+.leaf-tick.dim, .leaf-spoke.dim { opacity: .12; }
+
+/* 悬停提示：跟着鼠标走，不挤占画布 */
+.tip {
+  position: absolute;
+  z-index: 5;
+  max-width: 260px;
+  padding: 4px 8px;
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-text);
+  color: var(--sb-bg);
+  font-size: var(--sb-fs-meta);
+  line-height: 1.45;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .18);
+}
+
+/* ---- 条目列表这一层（环上放不下标题，用列表读） ---- */
+.leaf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--sb-sp-2);
+  width: 100%;
+  height: 100%;
+  align-content: start;
+  overflow-y: auto;
+  padding: var(--sb-sp-1) var(--sb-sp-2) var(--sb-sp-2);
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  padding: 6px 9px;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-surface);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--sb-fs-body);
+  color: var(--sb-text);
+  min-width: 0;
+}
+.chip:hover { border-color: var(--sb-text-2); }
+.chip.on { border-color: var(--sb-accent); background: var(--sb-surface-2); }
+.chip.dim { opacity: .3; }
+.chip-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
+.chip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

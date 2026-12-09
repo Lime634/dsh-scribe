@@ -1,0 +1,119 @@
+/* 设计令牌：面板、仪表盘、图视图共用同一套表面/边框/文字/圆角。
+ *
+ * 为什么要一个文件而不是各写各的：三处界面（右侧面板、仪表盘、树视图）以前
+ * 各有一套颜色和圆角，看起来像三个插件。现在它们都只引用这组变量。
+ *
+ * 两条映射：
+ *   1. 在 DSH GUI 里，变量直接落到宿主的 --dsw-alias-* 上，于是跟随主题；
+ *   2. 独立页面（发给别人 / 离线打开）里没有宿主变量，用兜底值；
+ *      ?theme=dark 或 prefers-color-scheme 切到深色。
+ */
+/* 宿主把 --dsw-alias-* 定义在 body 上（不是 :root），所以这层映射必须挂在 body，
+   否则 var() 在 :root 里解析不到宿主的值，只会拿到兜底的浅色。 */
+body {
+  --sb-bg: var(--dsw-alias-bg-base, #ffffff);
+  --sb-surface: var(--dsw-alias-bg-layer-1, #ffffff);
+  --sb-surface-2: var(--dsw-alias-bg-layer-2, #f5f5f6);
+  --sb-text: var(--dsw-alias-label-primary, #0f172a);
+  --sb-text-2: var(--dsw-alias-label-secondary, #475569);
+  --sb-muted: var(--dsw-alias-label-tertiary, #94a3b8);
+  --sb-border: var(--dsw-alias-border-l1, rgba(0,0,0,.08));
+  --sb-border-soft: var(--dsw-alias-border-l1, rgba(0,0,0,.05));
+  --sb-accent: #0ea5e9;
+  --sb-danger: var(--dsw-alias-state-error-primary, #ef4444);
+  --sb-radius: 10px;
+  --sb-radius-sm: 7px;
+  --sb-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --sb-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* 落在彩色扇区上的文字：浅色主题用深字，深色主题用亮字 */
+  --sb-on-color: #0f172a;
+}
+
+/* 深色不是自己调的一套：色相与宿主深色主题一致（中性灰，不加蓝调）。
+   以前这里用偏蓝的一整套，结果会话标签页偏冷、侧栏偏中性，同屏两个色温。 */
+body[data-theme="dark"] {
+  --sb-on-color: #f4f5f7;
+  --sb-bg: #151517;
+  --sb-surface: #232324;
+  --sb-surface-2: #2b2b2d;
+  --sb-text: #f9fafb;
+  --sb-text-2: #c9c9cc;
+  --sb-muted: #8f8f93;
+  --sb-border: rgba(255, 255, 255, .10);
+  --sb-border-soft: rgba(255, 255, 255, .06);
+}
+
+/* ---------- 组件层：三处界面共用同一套写法 ---------- */
+body {
+  --sb-sp-1: 4px;
+  --sb-sp-2: 8px;
+  --sb-sp-3: 12px;
+  --sb-sp-4: 16px;
+  /* 外缘与卡片间距只有这两个值：页面、面板、树视图都用它们，避免"同一套卡片却各留各的边" */
+  --sb-pad: 12px;
+  --sb-gap: 10px;
+  --sb-card-pad: 10px 12px;
+  --sb-fs-meta: 11px;
+  --sb-fs-body: 12.5px;
+  --sb-fs-title: 14px;
+  --sb-fs-kpi: 16px;
+  --sb-ctl-h: 28px;
+  --sb-focus: 2px solid var(--sb-accent);
+}
+
+.sb-muted { color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+.sb-title { font-size: var(--sb-fs-title); font-weight: 600; margin: 0; color: var(--sb-text); }
+.sb-sect { font-size: var(--sb-fs-body); font-weight: 600; color: var(--sb-text-2); margin: var(--sb-sp-3) 0 var(--sb-sp-2); }
+
+.sb-btn {
+  display: inline-flex; align-items: center; gap: var(--sb-sp-1);
+  height: var(--sb-ctl-h); padding: 0 10px;
+  border: 1px solid var(--sb-border); border-radius: var(--sb-radius-sm);
+  background: var(--sb-surface); color: var(--sb-text); font: inherit; font-size: 12px;
+  cursor: pointer; white-space: nowrap;
+}
+.sb-btn:hover { border-color: var(--sb-text-2); }
+.sb-btn[disabled] { opacity: .55; cursor: default; }
+.sb-btn-quiet { border-color: transparent; background: transparent; color: var(--sb-text-2); }
+.sb-btn-quiet:hover { background: var(--sb-surface-2); border-color: transparent; }
+.sb-btn-primary { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
+.sb-btn-primary:hover { filter: brightness(1.05); }
+
+.sb-input {
+  height: var(--sb-ctl-h); width: 100%; box-sizing: border-box;
+  padding: 0 10px; border: 1px solid var(--sb-border); border-radius: var(--sb-radius-sm);
+  background: var(--sb-surface); color: var(--sb-text); font: inherit; font-size: var(--sb-fs-body);
+}
+.sb-input::placeholder { color: var(--sb-muted); }
+
+.sb-card {
+  background: var(--sb-surface); border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius); padding: var(--sb-card-pad);
+}
+
+.sb-kpi { background: var(--sb-surface); border: 1px solid var(--sb-border); border-radius: var(--sb-radius); padding: 9px 12px; }
+.sb-kpi-v { font-size: var(--sb-fs-kpi); font-weight: 600; color: var(--sb-text); }
+.sb-kpi-k { font-size: var(--sb-fs-meta); color: var(--sb-muted); }
+
+.sb-row {
+  display: flex; align-items: center; gap: var(--sb-sp-2);
+  padding: 7px 0; border-bottom: 1px dashed var(--sb-border-soft);
+  font-size: var(--sb-fs-body); color: var(--sb-text-2);
+}
+.sb-row:last-child { border-bottom: 0; }
+
+.sb-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: var(--sb-fs-meta); color: var(--sb-text-2);
+  background: var(--sb-surface-2); border-radius: var(--sb-radius-sm); padding: 1px 6px;
+}
+
+.sb-bar { display: flex; height: 7px; border-radius: var(--sb-radius-sm); overflow: hidden; background: var(--sb-surface-2); }
+.sb-bar > span { display: block; min-width: 2px; }
+
+.sb-empty { color: var(--sb-muted); font-size: var(--sb-fs-body); line-height: 1.7; }
+
+/* 焦点：三处界面同一条规则 */
+:is(.sb-btn, .sb-input, .sb-card a, summary, [tabindex]):focus-visible {
+  outline: var(--sb-focus); outline-offset: 2px; border-radius: var(--sb-radius-sm);
+}

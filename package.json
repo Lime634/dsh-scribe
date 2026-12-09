@@ -1,0 +1,67 @@
+{
+  "name": "dsh-scribe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "把会话与文档蒸馏成可交付 OKF 知识包的 DeepSeek Harness 插件：逐字引文、确定性落盘、侧边栏里按类型/主题钻取",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "okf",
+    "knowledge-base",
+    "distillation",
+    "knowledge-graph",
+    "llm"
+  ],
+  "homepage": "https://lime634.github.io/dsh-scribe/demo/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lime634/dsh-scribe.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Lime634/dsh-scribe/issues"
+  },
+  "license": "MIT",
+  "author": "Lime634",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./client": "./client.js"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "src",
+    "skills",
+    "tools",
+    "evals",
+    "viewer",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "examples",
+    "PAPERS.md"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "icon": "./icon.svg"
+}

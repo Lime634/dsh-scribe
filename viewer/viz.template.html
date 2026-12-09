@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Google LLC
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  Modified for dsh-scribe: marked is inlined and the tree is drawn as plain SVG,
+  so the page renders offline and needs no network (and no graph library).
+-->
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  正文由 SafeMarkdown 渲染（原始 HTML 变文字、链接只认协议白名单），这一行是第二道：
+  即使有东西漏过来，页面也发不出请求——img/connect/frame/font 全关。
+  脚本和样式必须允许内联：marked、树和本页代码都在这一个文件里。
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<title>OKF Bundle Viewer</title>
+<style>/*__TOKENS__*/</style>
+<style>
+/*__VIZ_CSS__*/
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <strong id="bundle-name"></strong>
+    <span class="sb-muted">OKF bundle</span>
+  </div>
+  <div class="controls">
+    <input id="search" class="sb-input" type="search" placeholder="搜索标题 / id / 标签">
+    <span id="hit-count" class="sb-muted"></span>
+    <select id="filter-type" class="sb-input">
+      <option value="">全部类型</option>
+    </select>
+    <button id="reset" class="sb-btn">重置</button>
+  </div>
+</header>
+<!-- 面包屑：钻进去之后知道自己在哪里，也能一步退回去 -->
+<nav id="crumbs" aria-label="层级"></nav>
+
+<main>
+  <section id="tree">
+    <div id="tip" class="tip" hidden></div>
+  </section>
+  <section id="detail">
+    <div id="detail-empty" class="sb-empty">点一个节点看它的内容。</div>
+    <article id="detail-content" hidden>
+      <header class="detail-header">
+        <span class="type-chip" id="detail-type"></span>
+        <h1 id="detail-title"></h1>
+        <div class="sb-muted" id="detail-id"></div>
+      </header>
+      <div class="badges" id="detail-badges"></div>
+      <dl class="frontmatter">
+        <dt>描述</dt><dd id="detail-description"></dd>
+        <dt>资源</dt><dd id="detail-resource"></dd>
+        <dt>标签</dt><dd id="detail-tags"></dd>
+        <dt>生成</dt><dd id="detail-generated"></dd>
+        <dt>确认</dt><dd id="detail-verified"></dd>
+        <dt>出处</dt><dd id="detail-sources"></dd>
+      </dl>
+      <hr>
+      <div id="detail-body"></div>
+      <section id="detail-backlinks" hidden>
+        <h2>被引用</h2>
+        <ul id="backlinks-list"></ul>
+      </section>
+    </article>
+  </section>
+</main>
+
+<script>
+/*__VENDOR__*/
+</script>
+<script>
+window.BUNDLE_NAME = __BUNDLE_NAME__;
+window.BUNDLE = __BUNDLE_DATA__;
+</script>
+<script>
+/*__MARKDOWN__*/
+</script>
+<script>
+/*__TREE__*/
+</script>
+<script>
+/*__VIZ_JS__*/
+</script>
+</body>
+</html>
