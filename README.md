@@ -272,7 +272,7 @@ After a successful write, the `okf` and `notes` projections run as pure code:
 
 ### Sections and hash
 
-Markdown headings define sections; text without headings is split on blank lines and re-merged. A section is at most 2 600 characters and sections shorter than 400 characters are merged forward, up to 24 sections per document. Section boundaries never split a sentence. The SHA-256 prefix of the document text is stored in `ingest.json`; re-ingesting the same text with the same resource returns early without a model call.
+Markdown headings define sections; text without headings is split on blank lines and re-merged. Sections are split around 2 600 characters (a section may grow to 3 900 characters before it is split), sections shorter than 400 characters are merged with an adjacent section, and a document yields at most 24 sections. Section boundaries never split a sentence. The SHA-256 prefix of the document text is stored in `ingest.json`; re-ingesting the same text with the same resource returns early without a model call.
 
 ### Span mode
 
