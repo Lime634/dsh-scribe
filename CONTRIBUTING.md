@@ -20,7 +20,7 @@ npm test
 
 ## README 语言
 
-`README.md` 是 English（默认），`README.zh-CN.md` 是简体中文；其他语言在 `docs/i18n/`：`README.ar.md`、`README.fr.md`、`README.ru.md`、`README.es.md`、`README.ja.md`、`README.ko.md`。改默认 README 时请同步这些版本，至少保证命令、安装地址、截图路径和数字不出错。
+`README.md` 是 English（默认），`README.zh-CN.md` 是简体中文；目前只维护这两个版本。改英文版时同步中文版，至少保证命令、参数、配置默认值和截图路径一致。
 
 ## 提交信息
 

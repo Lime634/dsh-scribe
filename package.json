@@ -3,7 +3,7 @@
   "version": "0.2.1",
   "private": true,
   "type": "module",
-  "description": "把会话与文档蒸馏成可交付 OKF 知识包的 DeepSeek Harness 插件：逐字引文、确定性落盘、侧边栏里按类型/主题钻取",
+  "description": "DeepSeek Harness plugin: distill conversations and documents into OKF knowledge packs with verbatim quotes, immutable concept history, lexical and optional semantic retrieval, and panel, dashboard, and tree views.",
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
