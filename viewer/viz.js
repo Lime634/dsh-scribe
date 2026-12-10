@@ -45,7 +45,14 @@
   }
 
   // ---- 状态：当前钻到哪一层 ----
-  const state = { type: null, tag: null, q: '' };
+  const state = { type: null, tag: null, q: '', list: false, searchList: false, selected: null };
+  // 视图状态可以深链：发出去的那条链接应该长得和发的人看到的一样
+  const params = new URLSearchParams(location.search);
+  if (params.get('view') === 'list') state.list = true;
+  if (params.get('q')) {
+    state.q = params.get('q').trim();
+    state.searchList = Boolean(state.q);
+  }
 
   const tagKeyOf = (d) => `${d.type}\u0000${(d.tags && d.tags[0]) || '未分类'}`;
   const tagNameOf = (d) => String((d.tags && d.tags[0]) || '未分类');
@@ -101,6 +108,48 @@
     );
   }
 
+  // 状态面板：无结果与错误都要有出口，不能只剩一块白
+  function renderStatePanel({ nextState, title, body, actionLabel, onAction }) {
+    host.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'state-panel';
+    panel.setAttribute('role', 'status');
+    const h = document.createElement('h2');
+    h.textContent = title;
+    const p = document.createElement('p');
+    p.textContent = body;
+    panel.append(h, p);
+    if (actionLabel) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sb-btn';
+      btn.textContent = actionLabel;
+      btn.addEventListener('click', onAction);
+      panel.appendChild(btn);
+    }
+    host.appendChild(panel);
+    document.body.dataset.state = nextState;
+    updateCrumbs(0);
+    updateHitCount(0, 0);
+  }
+
+  function renderNoResults(total) {
+    const scope = total == null ? visibleLeaves().length : total;
+    renderStatePanel({
+      nextState: 'no-results',
+      title: '没有匹配的条目',
+      body: `当前搜索「${state.q}」在这一层没有结果（0 / ${scope}）。可以清空搜索，或者用上方的类型 / 主题筛选换个范围。`,
+      actionLabel: '清空搜索',
+      onAction: () => {
+        state.q = '';
+        state.searchList = false;
+        document.getElementById('search').value = '';
+        render();
+      },
+    });
+    updateHitCount(0, scope);
+  }
+
   function showTip(evt, text) {
     tip.textContent = text;
     tip.hidden = false;
@@ -114,8 +163,17 @@
 
   // ---- 渲染 ----
   function render() {
+    syncTagSelect();
+    // 列表视图：图形环是可视化，不是唯一入口。键盘用户与读屏走这里。
+    // 搜索也算"要看清单"：只把命中叶子调暗、不给清单，等于让用户数 881 根刺。
+    if (state.list || state.searchList) return renderFlatList();
     if (state.tag) return renderList();
     const list = visibleLeaves();
+    const q = state.q.toLowerCase();
+    const hit = (d) => !q || `${d.label} ${d.id} ${(d.tags || []).join(' ')} ${d.type}`.toLowerCase().includes(q);
+    // 搜索到一条都不剩时，环是画不出来的：这时候要给的是出口，不是一块空画布
+    if (state.q && list.filter(hit).length === 0) return renderNoResults(list.length);
+    document.body.dataset.state = 'overview';
     const rings = window.OKFTree.buildRings(list);
     host.innerHTML = '';
 
@@ -130,20 +188,16 @@
     const svg = el('svg', { viewBox: '0 0 1000 1000', class: 'tree-svg', role: 'img' });
     svg.appendChild(el('title', {}, `${bundleName}：类型 → 主题 → 条目`));
 
-    const q = state.q.toLowerCase();
-    const hit = (d) => !q || `${d.label} ${d.id} ${(d.tags || []).join(' ')} ${d.type}`.toLowerCase().includes(q);
-
     if (showTypes) {
       const layer = el('g', { class: 'layer-type' });
       for (const t of rings.types) {
         const p = el('path', {
           d: sectorPath(bands.type[0], bands.type[1], t.angle, t.angle + t.span),
-          fill: t.color || '#94a3b8',
           'fill-opacity': 0.18,
-          stroke: '#ffffff',
-          'stroke-width': 1.5,
           class: 'sector type',
         });
+        if (t.color) p.style.setProperty('--c', t.color);
+        p.setAttribute('aria-hidden', 'true');
         p.addEventListener('click', () => drill('type', t.key));
         p.addEventListener('mousemove', (e) => showTip(e, `${t.label} · ${t.count}`));
         p.addEventListener('mouseleave', hideTip);
@@ -162,12 +216,11 @@
       for (const g of rings.tags) {
         const p = el('path', {
           d: sectorPath(bands.tag[0], bands.tag[1], g.angle, g.angle + g.span),
-          fill: g.color || '#94a3b8',
           'fill-opacity': g.index % 2 ? 0.42 : 0.16,
-          stroke: '#ffffff',
-          'stroke-width': 1,
           class: 'sector tag',
         });
+        if (g.color) p.style.setProperty('--c', g.color);
+        p.setAttribute('aria-hidden', 'true');
         p.addEventListener('click', () => drill('tag', g.key));
         p.addEventListener('mousemove', (e) => showTip(e, `${g.type} › ${g.label} · ${g.count}`));
         p.addEventListener('mouseleave', hideTip);
@@ -190,9 +243,11 @@
       const [x1, y1] = polar(bands.tick[1], d.angle);
       const tick = el('line', {
         x1: x0.toFixed(2), y1: y0.toFixed(2), x2: x1.toFixed(2), y2: y1.toFixed(2),
-        stroke: d.color || '#94a3b8',
         class: `leaf-tick${isHit ? '' : ' dim'}`,
+        'aria-hidden': 'true',
       });
+      if (d.color) tick.style.setProperty('--c', d.color);
+      if (d.id === state.selected) tick.classList.add('sel');
       tick.addEventListener('click', () => showDetail(d.id));
       tick.addEventListener('mousemove', (e) => showTip(e, d.label));
       tick.addEventListener('mouseleave', hideTip);
@@ -205,7 +260,9 @@
       ? state.tag.split('\u0000')[1]
       : state.type || bundleName;
     const root = el('g', { class: 'layer-root' });
-    const disc = el('circle', { cx: C, cy: C, r: hole, class: 'root-disc' });
+    const disc = el('circle', {
+      cx: C, cy: C, r: hole, class: 'root-disc', 'aria-hidden': 'true',
+    });
     disc.addEventListener('click', () => up());
     disc.addEventListener('mousemove', (e) => showTip(e, state.type || state.tag ? '返回上一层' : `${bundleName} · ${rings.total}`));
     disc.addEventListener('mouseleave', hideTip);
@@ -259,47 +316,83 @@
     document.getElementById('hit-count').textContent = state.q ? `${hits} / ${total}` : '';
   }
 
-  // ---- 主题层：列表 ----
-  // 一个主题下常有几十上百条，环上放不下能读的标题（圆周长除以条数不到 10px）。
-  // 这一层要的是"读"，不是"看比例"，所以直接给一张按标题排的列表。
-  function renderList() {
-    const list = visibleLeaves()
-      .slice()
-      .sort((a, b) => String(a.label).localeCompare(String(b.label)) || String(a.id).localeCompare(String(b.id)));
+  function chipEl(d) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `chip${d.id === state.selected ? ' on' : ''}`;
+    chip.dataset.id = d.id;
+    const dot = document.createElement('i');
+    dot.className = 'chip-dot';
+    if (d.color) dot.style.background = d.color;
+    const title = document.createElement('span');
+    title.className = 'chip-title';
+    title.textContent = d.label;
+    chip.append(dot, title);
+    chip.addEventListener('click', () => {
+      if (d.onChip) d.onChip(chip);
+      showDetail(d.id);
+    });
+    return chip;
+  }
+
+  const sortByLabel = (list) => list.slice().sort((a, b) => String(a.label).localeCompare(String(b.label)) || String(a.id).localeCompare(String(b.id)));
+
+  // ---- 列表视图：当前层所有条目拍平成一列，可键盘走、可按搜索真筛 ----
+  function renderFlatList() {
+    syncTagSelect();
     const q = state.q.toLowerCase();
     const match = (d) => !q || `${d.label} ${d.id} ${(d.tags || []).join(' ')} ${d.type}`.toLowerCase().includes(q);
-
+    const all = sortByLabel(visibleLeaves());
+    const show = all.filter(match);
+    if (state.q && !show.length) return renderNoResults(all.length);
+    document.body.dataset.state = 'list';
     host.innerHTML = '';
     const wrap = document.createElement('div');
     wrap.className = 'leaf-grid';
-    for (const d of list) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `chip${match(d) ? '' : ' dim'}`;
-      chip.dataset.id = d.id;
-      const dot = document.createElement('i');
-      dot.className = 'chip-dot';
-      dot.style.background = d.color || '#94a3b8';
-      const title = document.createElement('span');
-      title.className = 'chip-title';
-      title.textContent = d.label;
-      chip.append(dot, title);
+    for (const d of show) {
+      const chip = chipEl(d);
       chip.addEventListener('click', () => {
+        state.selected = d.id;
         wrap.querySelectorAll('.chip.on').forEach((x) => x.classList.remove('on'));
         chip.classList.add('on');
         showDetail(d.id);
       });
       wrap.appendChild(chip);
     }
-    if (!list.length) {
-      const empty = document.createElement('div');
-      empty.className = 'muted';
-      empty.textContent = '这一层没有条目。';
-      wrap.appendChild(empty);
+    host.appendChild(wrap);
+    updateCrumbs(all.length);
+    updateHitCount(show.length, all.length);
+  }
+
+  // ---- 主题层：列表 ----
+  // 一个主题下常有几十上百条，环上放不下能读的标题（圆周长除以条数不到 10px）。
+  // 这一层要的是"读"，不是"看比例"，所以直接给一张按标题排的列表。
+  function renderList() {
+    syncTagSelect();
+    const total = visibleLeaves().length;
+    const list = sortByLabel(visibleLeaves());
+    const q = state.q.toLowerCase();
+    const match = (d) => !q || `${d.label} ${d.id} ${(d.tags || []).join(' ')} ${d.type}`.toLowerCase().includes(q);
+    const show = list.filter(match);
+    if (state.q && !show.length) return renderNoResults(total);
+    document.body.dataset.state = 'list';
+
+    host.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'leaf-grid';
+    for (const d of show) {
+      const chip = chipEl(d);
+      chip.addEventListener('click', () => {
+        state.selected = d.id;
+        wrap.querySelectorAll('.chip.on').forEach((x) => x.classList.remove('on'));
+        chip.classList.add('on');
+        showDetail(d.id);
+      });
+      wrap.appendChild(chip);
     }
     host.appendChild(wrap);
-    updateCrumbs(list.length);
-    updateHitCount(list.filter(match).length, list.length);
+    updateCrumbs(total);
+    updateHitCount(show.length, total);
   }
 
   function drill(level, key) {
@@ -311,6 +404,7 @@
       state.type = key.split('\u0000')[0];
     }
     syncSelect();
+    viewToggleSync();
     render();
   }
 
@@ -318,6 +412,7 @@
     if (state.tag) state.tag = null;
     else if (state.type) state.type = null;
     syncSelect();
+    viewToggleSync();
     render();
   }
 
@@ -327,8 +422,59 @@
 
   document.getElementById('search').addEventListener('input', (e) => {
     state.q = e.target.value.trim();
+    state.searchList = Boolean(state.q);
     render();
   });
+
+  document.getElementById('view-toggle').addEventListener('click', () => {
+    state.list = !state.list;
+    state.searchList = false;
+    viewToggleSync();
+    render();
+  });
+  function viewToggleSync() {
+    const btn = document.getElementById('view-toggle');
+    // 主题层的画面本来就是列表：这时按钮点了也不会变，留着只会骗人
+    btn.hidden = Boolean(state.tag);
+    btn.setAttribute('aria-pressed', String(state.list));
+    btn.textContent = state.list ? '图形' : '列表';
+  }
+
+  document.getElementById('filter-tag').addEventListener('change', (e) => {
+    const v = e.target.value;
+    if (!v) {
+      state.tag = null;
+      render();
+      return;
+    }
+    drill('tag', v);
+    viewToggleSync();
+  });
+
+  function syncTagSelect() {
+    const sel = document.getElementById('filter-tag');
+    if (!sel) return;
+    const counts = new Map();
+    for (const d of leaves) {
+      if (state.type && d.type !== state.type) continue;
+      const k = tagKeyOf(d);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const cur = state.tag || '';
+    sel.innerHTML = '';
+    const all = document.createElement('option');
+    all.value = '';
+    all.textContent = '全部主题';
+    sel.appendChild(all);
+    for (const [k, n] of [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const o = document.createElement('option');
+      o.value = k;
+      o.textContent = `${tagNameOf(k)} (${n})`;
+      sel.appendChild(o);
+    }
+    sel.value = cur;
+    sel.disabled = counts.size === 0;
+  }
 
   typeSelect.addEventListener('change', (e) => {
     const v = e.target.value;
@@ -341,25 +487,86 @@
     drill('type', v);
   });
 
+  document.getElementById('detail-retry').addEventListener('click', () => {
+    if (lastDetailId) showDetail(lastDetailId);
+  });
+
   document.getElementById('reset').addEventListener('click', () => {
     state.type = null;
     state.tag = null;
     state.q = '';
+    state.list = false;
+    state.searchList = false;
     document.getElementById('search').value = '';
     syncSelect();
+    viewToggleSync();
     render();
   });
 
-  function showDetail(conceptId, center = true) {
+  // 错误态也要能走出去：回到总览并收起错误面板
+  document.getElementById('detail-error-back').addEventListener('click', () => {
+    document.getElementById('detail-error').hidden = true;
+    state.tag = null;
+    state.type = null;
+    state.selected = null;
+    state.list = false;
+    state.searchList = false;
+    document.getElementById('search').value = '';
+    state.q = '';
+    syncSelect();
+    viewToggleSync();
+    render();
+  });
+
+  // 跳过链接：落到总览区并把焦点放过去（#tree 有 tabindex=-1）
+  document.getElementById('skip-link').addEventListener('click', (e) => {
+    const target = document.getElementById('tree');
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+  });
+
+  let lastDetailId = null;
+
+  function showDetail(conceptId) {
     const data = nodeIndex[conceptId];
     if (!data) return;
-    document.getElementById("detail-empty").hidden = true;
+    lastDetailId = conceptId;
+    state.selected = conceptId;
+    try {
+      renderDetail(data, conceptId);
+      document.getElementById("detail-error").hidden = true;
+      // 恢复成功后状态不能还停在 error：门与播报都看这个值
+      document.body.dataset.state = state.list || state.searchList || state.tag ? "list" : "overview";
+    } catch (err) {
+      renderDetailError(err, data);
+    }
+  }
+
+  // 渲染失败也要给出口：错误面板加重试，而不是把异常丢进控制台
+  function renderDetailError(err, data) {
+    document.body.dataset.state = "error";
+    document.getElementById("detail-content").hidden = true;
+    const panel = document.getElementById("detail-error");
+    panel.hidden = false;
+    // 告诉用户"哪一条没出来"，并给一条能走下去的路；技术细节留在控制台
+    const what = data ? `${data.label}（${data.id}）` : "这一条";
+    document.getElementById("detail-error-msg").textContent =
+      `${what} 没能渲染出来。可以先回到总览另选一条。` + (err && err.message ? `（技术信息：${err.message}）` : "");
+  }
+
+  function renderDetail(data, conceptId) {
     const content = document.getElementById("detail-content");
     content.hidden = false;
 
     const chip = document.getElementById("detail-type");
     chip.textContent = data.type;
-    chip.style.background = data.color;
+    chip.style.removeProperty("background");
+    const typeDot = document.createElement("i");
+    typeDot.className = "type-dot";
+    if (data.color) typeDot.style.background = data.color;
+    chip.prepend(typeDot);
 
     document.getElementById("detail-title").textContent = data.label;
     document.getElementById("detail-id").textContent = conceptId;
@@ -460,7 +667,9 @@
       blSection.hidden = false;
       for (const src of bl) {
         const li = document.createElement("li");
-        const a = document.createElement("a");
+        const a = document.createElement("button");
+        a.type = "button";
+        a.className = "linklike";
         a.textContent = nodeIndex[src]?.label || src;
         a.dataset.target = src;
         a.addEventListener("click", () => showDetail(src));
@@ -474,9 +683,6 @@
     } else {
       blSection.hidden = true;
     }
-
-    // 树的视图不动：详情面板只负责显示，点哪条不改变树的角度
-    void center;
   }
 
   function makeBadge(text, cls) {
@@ -537,6 +743,35 @@
     });
   }
 
+  // 图例：颜色要有说法。没有它，首屏就是一串看不懂的英文类型名。
+  const TYPE_LABEL = { Fact: '事实', Procedure: '做法', Constraint: '约束', Decision: '决定', Preference: '偏好' };
+  function renderLegend() {
+    const box = document.getElementById('legend');
+    if (!box) return;
+    const seen = new Map();
+    for (const d of bundle.nodes.map((n) => n.data)) {
+      const t = d.type || '其他';
+      if (!seen.has(t)) seen.set(t, { type: t, color: d.color, n: 0 });
+      seen.get(t).n++;
+    }
+    box.innerHTML = '';
+    for (const item of [...seen.values()].sort((a, b) => b.n - a.n)) {
+      const wrap = document.createElement('span');
+      wrap.className = 'legend-item';
+      const dot = document.createElement('i');
+      dot.className = 'legend-dot';
+      if (item.color) dot.style.background = item.color;
+      const name = document.createElement('span');
+      name.textContent = TYPE_LABEL[item.type] || item.type;
+      name.title = item.type;
+      const n = document.createElement('span');
+      n.className = 'legend-n';
+      n.textContent = String(item.n);
+      wrap.append(dot, name, n);
+      box.appendChild(wrap);
+    }
+  }
+
   // 默认打开连接最多的那个概念：它就是"这个包在讲什么"的入口。
   const degree = {};
   for (const edge of bundle.edges) {
@@ -544,7 +779,10 @@
     degree[source] = (degree[source] || 0) + 1;
     degree[target] = (degree[target] || 0) + 1;
   }
+  if (state.q) document.getElementById('search').value = state.q;
+  viewToggleSync();
+  renderLegend();
   const initial = bundle.nodes.slice().sort((a, b) => (degree[b.data.id] || 0) - (degree[a.data.id] || 0))[0];
   render();
-  if (initial) showDetail(initial.data.id, false);
+  if (initial) showDetail(initial.data.id);
 })();

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { splitSections, htmlToText, contentHash, ingestDocument, readIngestState } from '../src/ingest.js'
 import { loadBundle } from '../src/bundle.js'
 import { lintDir } from '../src/lint.js'
@@ -226,4 +227,67 @@ test('交付前那道尺子：只引用过不了 deliver，--export 之后 0 发
   assert.ok(referenced.some((f) => f.code === 'E_SOURCE_MISSING'))
   const exported = await mk(true)
   assert.deepEqual(exported, [])
+})
+
+// 二进制文档：docx/pptx 是 zip+XML，自己解；pdf 交给 pdftotext。
+// 这里测两件事：转换本身（纯函数 + 真 docx），以及 ingestDocument 能不能顺走这条路。
+import { convertToText, BINARY_EXT } from '../src/ingest.js'
+
+const PARAGRAPH = '覆盖率闸门以 0.5 为下限，低于它判失败；这条规则由代码执行，必须逐字引用。'
+
+function makeDocx(dir, paragraphs) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'docx-src-'))
+  fs.mkdirSync(path.join(work, 'word'), { recursive: true })
+  const xml = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs
+    .map((p) => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`)
+    .join('')}</w:body></w:document>`
+  fs.writeFileSync(path.join(work, 'word', 'document.xml'), xml, 'utf8')
+  const out = path.join(dir, 'doc.docx')
+  const r = spawnSync('zip', ['-q', '-r', out, '.'], { cwd: work, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  return out
+}
+
+test('二进制格式：扩展名分派，转换器可注入（测试不必造真 PDF）', () => {
+  assert.ok(BINARY_EXT.has('.pdf') && BINARY_EXT.has('.docx') && BINARY_EXT.has('.pptx'))
+  assert.equal(convertToText('/x/a.pdf', '.pdf', { pdf: () => 'PDF 正文' }), 'PDF 正文')
+  assert.equal(convertToText('/x/a.docx', '.docx', { docx: () => 'DOCX 正文' }), 'DOCX 正文')
+  assert.equal(convertToText('/x/a.pptx', '.pptx', { pptx: () => 'PPTX 正文' }), 'PPTX 正文')
+  assert.throws(() => convertToText('/x/a.xlsx', '.xlsx', {}), /不认识的二进制格式/)
+})
+
+test('真 docx：解 XML 还原段落，标签和实体都不带进来', () => {
+  const dir = tmpRoot()
+  const file = makeDocx(dir, [PARAGRAPH, '第二段：引用必须逐字连续复制 & 不许改写。'])
+  const text = convertToText(file, '.docx')
+  assert.match(text, /覆盖率闸门以 0.5 为下限/)
+  assert.match(text, /第二段：引用必须逐字连续复制 & 不许改写/)
+  assert.doesNotMatch(text, /<w:/, '标签不该漏进正文')
+})
+
+test('docx 走 ingestDocument：能抽出概念并过 lint', async () => {
+  const dir = tmpRoot()
+  const root = path.join(dir, 'pack')
+  const file = makeDocx(dir, [PARAGRAPH.repeat(3)])
+  // exportAsset：本地文件默认只"引用"，交付时读者打不开（E_SOURCE_MISSING）；复制进包才自足
+  const r = await ingestDocument({
+    root,
+    input: file,
+    exportAsset: true,
+    callModel: fakeModel(),
+    now: Date.parse('2026-12-10T00:00:00Z'),
+  })
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300))
+  assert.ok(r.written.length >= 1)
+  assert.equal((lintDir(root).findings ?? []).filter((i) => i.level === 'FAIL').length, 0)
+})
+
+test('pdf 没有 pdftotext 时给能照做的提示（而不是崩）', () => {
+  const orig = process.env.PATH
+  process.env.PATH = '/nonexistent'
+  try {
+    assert.throws(() => convertToText('/x/a.pdf', '.pdf', {}), /pdftotext|PDF/)
+  } finally {
+    process.env.PATH = orig
+  }
 })

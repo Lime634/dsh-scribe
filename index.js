@@ -10,9 +10,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// 随插件分发的示例包：examples/agent-engineering（128 篇论文、881 条概念）。
-// 它是"装完就能看"的那条路：纯静态渲染，一次模型调用都不花。
-// 仓库里 examples/ 就在包根旁边（git 安装）；本地开发时插件在 plugin/ 子目录，得往上一层找。
+// 可选示例包：examples/agent-engineering（如仓库里带了这份数据）。
+// 装了就直接静态渲染（不花 token）；精简发布不带示例，面板会隐藏「看示例」。
+// 仓库里 examples/ 在包根旁边；本地开发时插件在 plugin/ 子目录，得往上一层找。
 function samplePackDir() {
   const pkg = fileURLToPath(new URL('.', import.meta.url))
   const candidates = [
@@ -27,11 +27,16 @@ function samplePackDir() {
 import { runPipeline } from './src/pipeline.js'
 import { buildGraph, renderHtml, createVizRegistry } from './src/viz.js'
 import { buildDashboardData, renderDashboardHtml } from './src/dash.js'
+import { scanBlueprints } from './src/blueprints.js'
+import { parseCase } from './src/blueprint/schema.js'
+import { createReadTools } from './src/tools/read-tools.js'
+import { createWriteTools } from './src/tools/write-tools.js'
+import { preExecuteDecision } from './src/tools/policy.js'
 import { appendInfluence, hitBrief, approxTokens } from './src/influence.js'
 import { capsOf, perCallOf, planOf, estimateRun, readOverride, writeOverride } from './src/budget.js'
 import { ingestDocument, ingestSpan } from './src/ingest.js'
 import { loadCatalog, searchCatalog, findCatalogEntry } from './src/catalog.js'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createAutoRunner } from './src/autotrigger.js'
 import { turnsFromSession } from './src/session.js'
 import { planSegments } from './src/segment.js'
@@ -43,7 +48,11 @@ import { readState, cursorOf, localRoot, readProgress, pending } from './src/jou
 import { readUsage, addUsage, sumUsage, tokensOf, humanTokens } from './src/usage.js'
 import { normalizeProjections, DEFAULT_PROJECTIONS, reconcileNotes } from './src/project.js'
 import { listQuarantine } from './src/quarantine.js'
-import { collectDocs, buildIndex, search } from './src/search.js'
+import { collectDocs, buildIndex, search, diagnose, askHint } from './src/search.js'
+import { normalizeLibraries, pickLibrary, readRegistry, writeRegistry } from './src/libraries.js'
+import { writeOffice } from './src/export-office.js'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { loadEmbedder, denseScores, hybrid, DEFAULT_ALPHA, DEFAULT_MODEL } from './src/semantic.js'
 import { loadCases, evaluateCases, formatTable, grouped as groupedRows, metrics as metricsOf } from './src/retrieval-eval.js'
 import { buildMapText, writeMap, libraryMapFile } from './src/map.js'
 import { buildIndex as buildSimilarIndex, search as searchSimilar } from './src/similar.js'
@@ -72,7 +81,7 @@ import {
   recallText,
 } from './src/library.js'
 
-export const inject = ['commands', 'llm', 'systemPrompt']
+export const inject = ['commands', 'llm', 'systemPrompt', 'tools']
 
 const DEFAULTS = {
   // 空 = 产出放在 <库>/local/<工作区>/。给出路径则按会话 cwd 解析（老行为）。
@@ -164,7 +173,7 @@ export function apply(ctx, rawConfig) {
     const cwd = agent?.session?.header?.cwd
     const base = typeof cwd === 'string' && cwd ? cwd : process.cwd()
     if (cfg.bundleDir && cfg.bundleDir.trim()) return path.resolve(base, cfg.bundleDir)
-    const dir = localDirOf(resolveLibraryDir(cfg.libraryDir), base)
+    const dir = localDirOf(currentLib(), base)
     if (migrate) migrateProduce(base, dir)
     return dir
   }
@@ -213,7 +222,7 @@ export function apply(ctx, rawConfig) {
   // 包名只用来"查表"，不用来拼路径：表里没有就是 404，所以中文包名也能打开看，
   // 而 URL 里塞什么都指不到表外的目录。
   const packDir = (slug) => {
-    const lib = resolveLibraryDir(cfg.libraryDir)
+    const lib = currentLib()
     try {
       const row = [...listPacks(lib), ...listLocal(lib), ...listDownloads(lib)].find((r) => r.slug === slug)
       return row ? row.dir : null
@@ -242,12 +251,156 @@ export function apply(ctx, rawConfig) {
   // 面板的数据通道：走 HTTP，不走命令总线。
   // 命令是对 agent 说的，每执行一次都会在对话里留下一条（/scribe …），
   // 侧边栏点一下就在左边刷一屏——那是把"UI 的操作"当成"用户说了话"。
-  const libApi = async (request) => {
+  // 报告读写：resource 路由只答 GET/HEAD，POST 一律 405（宿主路由规定的）。
+  // 所以逻辑抽成一份 reportCore，Fetch 资源路和下面的 node handler 都调它。
+  // 当前库：一次请求/一次调用一个值，默认回落到配置。用 AsyncLocalStorage 而不是
+  // 改 cfg.libraryDir，是因为后者在并发请求下会互相踩（面板同时开两个库的视图就乱了）。
+  const libStore = new AsyncLocalStorage()
+  const libraries = () => normalizeLibraries(cfg)
+  const currentLib = () => libStore.getStore()?.dir ?? resolveLibraryDir(cfg.libraryDir)
+  const withLibrary = (ref, fn) => {
+    const entry = pickLibrary(libraries(), ref)
+    const dir = entry?.path ?? resolveLibraryDir(cfg.libraryDir)
+    return libStore.run({ ref: String(ref ?? ''), entry, dir }, fn)
+  }
+
+  const reportCore = async ({ method, project, headers, body }) => {
+    const lib = currentLib()
+    const send = (json, status = 200) => ({ status, json })
+      const projSlug = String(project ?? '').trim()
+      if (!/^[\w.\-\u4e00-\u9fa5]+$/.test(projSlug)) return send({ ok: false, text: '项目名不合法' }, 400)
+      const dir = path.join(lib, 'runs', projSlug)
+      const projFile = path.join(dir, 'project.json')
+      if (!fs.existsSync(projFile)) return send({ ok: false, text: '没有这个项目' }, 404)
+      let meta = {}
+      try {
+        meta = JSON.parse(fs.readFileSync(projFile, 'utf8'))
+      } catch {
+        meta = {}
+      }
+      const family = String(meta.family ?? '')
+      const bp = scanBlueprints(lib).families.find((f) => f.family === family)
+      const slots = bp?.slots ?? []
+      const reportFile = path.join(dir, 'report.json')
+      let report = null
+      try {
+        report = JSON.parse(fs.readFileSync(reportFile, 'utf8'))
+      } catch {
+        report = null
+      }
+
+      if (method !== 'POST') {
+        const bySlot = new Map((report?.slots ?? []).map((r) => [String(r?.slot ?? ''), r]))
+        return send({
+          ok: true,
+          project: projSlug,
+          family,
+          stage: String(meta.stage ?? ''),
+          file: path.relative(lib, reportFile),
+          slots: slots.map((s) => ({
+            slot: s.id,
+            acceptance: s.acceptance ?? '',
+            values: bySlot.get(s.id)?.values ?? {},
+            provenance: bySlot.get(s.id)?.provenance ?? [],
+          })),
+        })
+      }
+
+      if (headers.get('x-scribe') !== '1') return send({ ok: false, text: '缺少动作头' }, 403)
+      // body 由调用方解析好传进来（Fetch 走 request.json()，node handler 走流）
+      if (!body || !Array.isArray(body.slots)) return send({ ok: false, text: '提交的形状要是 { slots: [...] }' }, 400)
+      if (!slots.length) return send({ ok: false, text: '这个族的蓝图里没有槽，没东西可填' }, 400)
+      const known = new Set(slots.map((s) => s.id))
+      const rows = []
+      for (const row of body.slots) {
+        const id = String(row?.slot ?? '').trim()
+        if (!known.has(id)) return send({ ok: false, text: `蓝图里没有这个槽：${id}` }, 400)
+        const values = {}
+        if (row.values && typeof row.values === 'object' && !Array.isArray(row.values)) {
+          for (const [k, v] of Object.entries(row.values)) {
+            const key = String(k).trim()
+            if (!key) return send({ ok: false, text: `槽 ${id} 里有空名字的数值` }, 400)
+            const num = Number(v)
+            if (!Number.isFinite(num)) return send({ ok: false, text: `槽 ${id} 的 ${key} 不是数字：${String(v)}` }, 400)
+            values[key] = num
+          }
+        }
+        const provenance = (Array.isArray(row.provenance) ? row.provenance : [])
+          .map((x) => String(x).trim())
+          .filter(Boolean)
+          .slice(0, 10)
+        if (provenance.some((x) => x.length > 300)) return send({ ok: false, text: `槽 ${id} 的出处太长（≤300 字）` }, 400)
+        rows.push({ slot: id, values, provenance })
+      }
+      // 没提交的槽保留原值：表单只填了一部分时，不该把别的槽抹掉
+      const prevRows = new Map(
+        (Array.isArray(report?.slots) ? report.slots : []).map((r) => [String(r?.slot ?? ''), r]),
+      )
+      // 顺序跟蓝图走：报告与蓝图对不上时最难查的是"少了一行"，不是"多了一行"
+      const ordered = slots
+        .map((s) => rows.find((r) => r.slot === s.id) ?? prevRows.get(s.id) ?? { slot: s.id, values: {}, provenance: [] })
+        .filter(Boolean)
+      const filled = ordered.filter((r) => Object.keys(r.values).length).length
+      writeAtomic(reportFile, JSON.stringify({ blueprint: report?.blueprint ?? `${family}.md`, slots: ordered }, null, 2) + '\n')
+      return send({ ok: true, text: `已保存 ${ordered.length} 个槽（${filled} 个有数值）`, filled, total: ordered.length })
+  }
+
+  // node handler 版：把原始 req/res 转成 reportCore 的入参，再写回去。
+  // POST 的 body 自己读（上限 256KB）：以前这条走 resource，405 就是在这里断的。
+  const readNodeBody = (req) =>
+    new Promise((resolve) => {
+      let buf = ''
+      let size = 0
+      req.on('data', (chunk) => {
+        size += chunk.length
+        if (size > 262144) {
+          resolve(null)
+          req.destroy()
+          return
+        }
+        buf += chunk
+      })
+      req.on('end', () => resolve(buf))
+      req.on('error', () => resolve(null))
+    })
+  const reportHttp = async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    let body = null
+    if (req.method === 'POST') {
+      const raw = await readNodeBody(req)
+      try {
+        body = raw ? JSON.parse(raw) : null
+      } catch {
+        body = null
+      }
+    }
+    let out
+    try {
+      out = await reportCore({
+        method: req.method === 'HEAD' ? 'GET' : String(req.method ?? 'GET'),
+        project: url.searchParams.get('project'),
+        headers: new Headers(req.headers ?? {}),
+        body,
+      })
+    } catch (e) {
+      out = { status: 400, json: { ok: false, text: String(e?.message ?? e) } }
+    }
+    const text = JSON.stringify(out.json)
+    res.writeHead(out.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(req.method === 'HEAD' ? undefined : text)
+  }
+
+  // 面板/CLI 都能带 ?library=<id>：一次请求一个库，互不影响。
+  const libApi = (request) => {
+    const url = new URL(request.url)
+    return withLibrary(url.searchParams.get('library'), () => libApiInner(request))
+  }
+  const libApiInner = async (request) => {
     const url = new URL(request.url)
     const op = url.pathname.replace(/^\/okf\/lib\/?/, '').replace(/\/+$/, '')
     const q = url.searchParams
     const sessionId = String(q.get('session') ?? '')
-    const lib = resolveLibraryDir(cfg.libraryDir)
+    const lib = currentLib()
     const send = (body, status = 200) =>
       new Response(JSON.stringify(body), {
         status,
@@ -266,8 +419,20 @@ export function apply(ctx, rawConfig) {
     try {
       if (op === '' || op === 'state') {
         const recall = readRecall(lib)
+        // 侧栏只服务"操作库"：库、来源、召回。蓝图/策划是只读视图，归仪表盘自己算，
+        // 不从这里顺带扫——没人用的重活不该让每次开面板都跑一遍。
+        // 上次巡检的结果（如果跑过）：面板角标只读这个文件，不在开面板时重扫所有项目
+        let watch = null
+        try {
+          watch = JSON.parse(fs.readFileSync(path.join(lib, 'packs', '.scribe', 'watch', 'last.json'), 'utf8'))
+        } catch {
+          watch = null
+        }
         return send({
           library: lib,
+          watch: watch ? { at: watch.at, projects: watch.projects, changes: (watch.changes ?? []).length, items: (watch.changes ?? []).slice(0, 3) } : null,
+          // 库列表给前端切换器用：id 是切换时传的 `?library=`，path 只做显示与排错
+          libraries: libraries().map((r) => ({ id: r.id, name: r.name, path: r.path, current: r.path === lib })),
           recall: { on: recallOn(lib, sessionId), default: recall.default },
           local: listLocal(lib).filter((r) => r.concepts > 0).map(brief),
           downloads: listDownloads(lib).map(brief),
@@ -279,9 +444,34 @@ export function apply(ctx, rawConfig) {
         const row = findAny(String(q.get('slug') ?? ''))
         if (!row) return send({ ok: false, text: '没有这个包' }, 404)
         const { concepts } = loadBundle(row.dir)
+        // 蓝图属于包：展开包时按包过滤出来，用来分辨"这是哪个库下的骨架"
+        const bp = scanBlueprints(lib)
+        // 案例也属于包：确认状态要看得见，否则"人确认"只能靠改 frontmatter。
+        const casesDir = path.join(row.dir, 'cases')
+        const cases = []
+        try {
+          for (const name of fs.readdirSync(casesDir).filter((n) => n.endsWith('.md') && n !== 'index.md').sort()) {
+            const parsed = parseCase(fs.readFileSync(path.join(casesDir, name), 'utf8'), `cases/${name}`)
+            if (!parsed.doc) {
+              cases.push({ name, file: `cases/${name}`, title: name, status: 'broken', family: '' })
+              continue
+            }
+            cases.push({
+              name,
+              file: `cases/${name}`,
+              title: String(parsed.doc.title ?? name),
+              family: String(parsed.doc.family ?? ''),
+              status: String(parsed.doc.status ?? 'draft'),
+            })
+          }
+        } catch {
+          /* 没有 cases/ 就是没有案例 */
+        }
         return send({
           slug: row.slug,
           dir: row.dir,
+          blueprints: bp.families.filter((f) => f.pack === row.slug),
+          cases,
           concepts: [...concepts].map(([id, { meta }]) => ({
             id,
             title: String(meta.title ?? id),
@@ -290,6 +480,287 @@ export function apply(ctx, rawConfig) {
             tier: tierOf(meta),
           })),
         })
+      }
+
+      // 项目：把"命名 → 案例 → 蓝图 → 填料 → 策划 → 执行结果 → 验收"这条链做成可点按的。
+      // 用户在这里只做三件事：选库/选蓝图/按下一步；命令留给 agent 与开发者（project.mjs）。
+      // 产物预览：策划书、报告、验收结果在面板里直接读，不用去文件系统翻。
+      // 只读，白名单四个文件名——这个接口不该能读到 runs/ 下的任意文件。
+      if (op === 'artifact') {
+        const projSlug = String(q.get('project') ?? '').trim()
+        if (!/^[\w.\-\u4e00-\u9fa5]+$/.test(projSlug)) return send({ ok: false, text: '项目名不合法' }, 400)
+        const kindOf = new Map([
+          ['PLAN.md', 'markdown'],
+          ['plan.json', 'json'],
+          ['check.json', 'json'],
+          ['report.json', 'json'],
+          ['补料.md', 'markdown'],
+        ])
+        const binaryOf = new Map([
+          ['交付.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+          ['交付.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        ])
+        const name = String(q.get('file') ?? '').trim()
+        const dir = path.join(lib, 'runs', projSlug)
+        const file = path.join(dir, name)
+        if (!fs.existsSync(path.join(dir, 'project.json'))) return send({ ok: false, text: '没有这个项目' }, 404)
+        // 导出件是二进制：直接回字节，浏览器才下载得下来（JSON 里塞 base64 是另一种坏味道）
+        if (binaryOf.has(name)) {
+          if (!fs.existsSync(file)) return send({ ok: false, text: `还没导出 ${name}，先点「导出」` }, 404)
+          const buf = fs.readFileSync(file)
+          return new Response(buf, {
+            status: 200,
+            headers: {
+              'content-type': binaryOf.get(name),
+              'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+              'cache-control': 'no-store',
+            },
+          })
+        }
+        const kind = kindOf.get(name)
+        if (!kind) return send({ ok: false, text: `只能看这几个文件：${[...kindOf.keys(), ...binaryOf.keys()].join('、')}` }, 400)
+        if (!fs.existsSync(file)) return send({ ok: false, text: `还没生成 ${name}` }, 404)
+        let text = ''
+        try {
+          text = fs.readFileSync(file, 'utf8')
+        } catch (e) {
+          return send({ ok: false, text: String(e?.message ?? e) }, 500)
+        }
+        // 上限 40KB：面板里是预览，不是把整个文件搬进上下文
+        const truncated = text.length > 40000
+        return send({ ok: true, project: projSlug, file: name, kind, truncated, text: truncated ? text.slice(0, 40000) : text })
+      }
+
+      // 报告：resource 路只接 GET；POST 由同名 node handler 接（见 register 处）。
+      if (op === 'report') {
+        const parsed = request.method === 'POST' ? await request.json().catch(() => null) : null
+        const r = await reportCore({ method: request.method, project: q.get('project'), headers: request.headers, body: parsed })
+        return send(r.json, r.status)
+      }
+
+      // 缺口巡检：扫所有项目，只回"跟上次比变了什么"。幂等，可挂定时任务。
+      if (op === 'watch') {
+        const tool = fileURLToPath(new URL('./tools/blueprint/watch.mjs', import.meta.url))
+        const argv = [tool, '--lib', lib, '--json']
+        // 面板点「巡检」时默认也重跑一次 fill：那是唯一"不调模型还可能自己变好"的一步
+        if (String(q.get('refill') ?? '1') !== '0') argv.push('--refill')
+        const r = spawnSync(process.execPath, argv, { encoding: 'utf8', timeout: 180000 })
+        let out = null
+        try {
+          out = JSON.parse(String(r.stdout ?? '').trim().split('\n').pop())
+        } catch {
+          out = null
+        }
+        if (!out?.ok) return send({ ok: false, text: (r.stderr ?? '').trim() || '巡检跑不起来' }, 500)
+        return send({ ok: true, at: out.at, projects: out.projects.length, changes: out.changes, refilled: out.refilled ?? [] })
+      }
+
+      // 导出交付件：Word / Excel。只做"同一事实换一种呈现"，不新增判断。
+      if (op === 'export') {
+        if (request.headers.get('x-scribe') !== '1') return send({ ok: false, text: '缺少动作头' }, 403)
+        const projSlug = String(q.get('project') ?? '').trim()
+        if (!/^[\w.\-\u4e00-\u9fa5]+$/.test(projSlug)) return send({ ok: false, text: '项目名不合法' }, 400)
+        const dir = path.join(lib, 'runs', projSlug)
+        if (!fs.existsSync(path.join(dir, 'project.json'))) return send({ ok: false, text: '没有这个项目' }, 404)
+        try {
+          const r = writeOffice({ dir })
+          return send({ ok: true, project: projSlug, slots: r.slots, counts: r.counts, files: r.files.map((f) => f.file) })
+        } catch (e) {
+          return send({ ok: false, text: String(e?.message ?? e) }, 500)
+        }
+      }
+
+      if (op === 'project') {
+        const action = String(q.get('action') ?? 'list')
+        const runsDir = path.join(lib, 'runs')
+        const toolPath = fileURLToPath(new URL('./tools/blueprint/project.mjs', import.meta.url))
+        const listRuns = () => {
+          let names = []
+          try {
+            names = fs
+              .readdirSync(runsDir, { withFileTypes: true })
+              .filter((d) => d.isDirectory())
+              .map((d) => d.name)
+          } catch {
+            names = []
+          }
+          const out = []
+          for (const name of names.sort().reverse()) {
+            const file = path.join(runsDir, name, 'project.json')
+            try {
+              const st = JSON.parse(fs.readFileSync(file, 'utf8'))
+              out.push({
+                slug: st.slug ?? name,
+                name: st.name ?? '',
+                family: st.family ?? '',
+                pack: st.pack ?? '',
+                goal: st.goal ?? '',
+                stage: st.stage ?? 'cases',
+                stages: st.stages ?? [],
+                created_at: st.created_at ?? null,
+                updated_at: st.last_run_at ?? null,
+              })
+            } catch {
+              /* 没有 project.json 的目录不是项目（旧策划目录），跳过 */
+            }
+          }
+          return out
+        }
+
+        if (action === 'list') return send({ ok: true, projects: listRuns() })
+
+        if (action === 'options') {
+          const bps = scanBlueprints(lib)
+          const packs = listPacks(lib)
+            .filter((r) => r.enabled !== false)
+            .map((r) => ({
+              slug: r.slug,
+              title: r.title ?? r.slug,
+              blueprints: bps.families
+                .filter((f) => f.pack === r.slug)
+                .map((f) => ({
+                  family: f.family,
+                  title: f.title,
+                  slots: f.slots.length,
+                  gaps: f.gaps.length,
+                  fails: f.issues.filter((i) => i.level === 'FAIL').length,
+                })),
+            }))
+            .filter((p) => p.blueprints.length)
+          return send({ ok: true, packs })
+        }
+
+        // 下面是会写盘的：和别的动作一样，必须带 x-scribe 头。
+        if (request.headers.get('x-scribe') !== '1') return send({ ok: false, text: '缺少动作头' }, 403)
+        const slug = String(q.get('slug') ?? '').trim()
+        const call = (argv) => {
+          const r = spawnSync(process.execPath, [toolPath, ...argv], { encoding: 'utf8', timeout: 120000 })
+          let out = null
+          try {
+            out = JSON.parse((r.stdout ?? '').trim().split('\n').pop())
+          } catch {
+            out = null
+          }
+          return { code: r.status ?? 1, out, err: (r.stderr ?? '').trim() }
+        }
+        const projectDir = (s) => {
+          if (!/^[\w.\-\u4e00-\u9fa5]+$/.test(s)) return null
+          const dir = path.join(runsDir, s)
+          return fs.existsSync(path.join(dir, 'project.json')) ? dir : null
+        }
+
+        if (action === 'new') {
+          const family = String(q.get('family') ?? '').trim()
+          const packSlug = String(q.get('pack') ?? '').trim()
+          const row = [...listPacks(lib), ...listLocal(lib)].find((r) => r.slug === packSlug)
+          if (!family) return send({ ok: false, text: '缺蓝图（family）' }, 400)
+          if (!row) return send({ ok: false, text: '没有这个库' }, 404)
+          const name = String(q.get('name') ?? '').trim() || family
+          const goal = String(q.get('goal') ?? '').trim()
+          const made = call(['new', '--family', family, '--lib', lib, '--pack', row.dir, '--name', name, '--goal', goal, '--json'])
+          if (made.code !== 0 || !made.out?.dir) {
+            return send({ ok: false, text: made.err || '建项目失败' }, 400)
+          }
+          // 建完立刻推进一步：多数情况会停在"补案例"或"人填不变量"，那正是要看见的下一步。
+          const ran = call(['run', '--project', made.out.dir, '--json'])
+          return send({ ok: true, slug: made.out.slug, dir: made.out.dir, run: ran.out, error: ran.code === 0 ? null : ran.err })
+        }
+
+        if (action === 'run' || action === 'status') {
+          const dir = projectDir(slug)
+          if (!dir) return send({ ok: false, text: '没有这个项目' }, 404)
+          const r = call([action, '--project', dir, '--json'])
+          if (!r.out) return send({ ok: false, text: r.err || '跑失败了' }, 400)
+          return send({ ok: true, ...r.out })
+        }
+
+        // 删项目：不是真删，挪进回收站；撤销就是把目录挪回去。
+        // 项目状态是 runs/ 里的文件，丢了要重跑整条链，所以不留硬删除。
+        if (action === 'delete') {
+          const dir = projectDir(slug)
+          if (!dir) return send({ ok: false, text: '没有这个项目' }, 404)
+          const trashRoot = path.join(lib, '.state', 'trash')
+          fs.mkdirSync(trashRoot, { recursive: true })
+          const id = `run-${slug}-${Date.now()}`
+          fs.renameSync(dir, path.join(trashRoot, id))
+          fs.writeFileSync(
+            path.join(trashRoot, `${id}.json`),
+            JSON.stringify({ id, slug, from: 'runs', at: new Date().toISOString() }),
+          )
+          return send({ ok: true, text: `已删除项目 ${slug}（在回收站里，可以撤销）`, undo: { id, label: `撤销删除 ${slug}` } })
+        }
+
+        return send({ ok: false, text: `未知 action：${action}` }, 400)
+      }
+
+      // 人工确认：面板里点一下，走和 CLI 同一份 confirm.mjs。
+      // 确认是写操作，必须带动作头；文件只允许包内的 cases/ 或 blueprints/。
+      if (op === 'confirm') {
+        if (request.headers.get('x-scribe') !== '1') return send({ ok: false, text: '缺少动作头' }, 403)
+        const kind = String(q.get('kind') ?? '')
+        const file = String(q.get('file') ?? '')
+        const ai = q.get('ai') === '1'
+        const row = findAny(String(q.get('slug') ?? ''))
+        if (!row) return send({ ok: false, text: '没有这个包' }, 404)
+        if (!/^(cases|blueprints)\/[\w.\-\u4e00-\u9fa5]+\.md$/.test(file)) {
+          return send({ ok: false, text: `只能确认包内的案例/蓝图：${file}` }, 400)
+        }
+        if (kind !== 'case' && kind !== 'blueprint') return send({ ok: false, text: 'kind 只能是 case / blueprint' }, 400)
+        // AI 签字要先过对账：签的是"这几项对账过了"，不是"AI 觉得不错"。
+        // 对账结果落盘（带内容哈希），confirm 用它验证签的是当前这一版内容。
+        let by = `human:${cfg.userName}`
+        let fromFile = null
+        if (ai) {
+          const full = path.join(row.dir, file)
+          let family = ''
+          try {
+            family = String(parseCase(fs.readFileSync(full, 'utf8'), file).doc?.family ?? '').trim()
+          } catch {
+            family = ''
+          }
+          if (!family) return send({ ok: false, text: '这份文件没有 family，对账不了' }, 400)
+          const vTool = fileURLToPath(new URL('./tools/blueprint/verify.mjs', import.meta.url))
+          const evDir = path.join(lib, 'packs', '.scribe', row.slug, 'verify')
+          fs.mkdirSync(evDir, { recursive: true })
+          const evFile = path.join(evDir, `${path.basename(file, '.md').replace(/[^\w.\-\u4e00-\u9fa5]/g, '_')}.json`)
+          const vr = spawnSync(process.execPath, [vTool, '--root', row.dir, '--family', family, '--write', evFile, '--json'], {
+            encoding: 'utf8',
+          })
+          let vout = null
+          try {
+            vout = JSON.parse((vr.stdout ?? '').trim().split('\n').pop())
+          } catch {
+            vout = null
+          }
+          if (!vout) return send({ ok: false, text: (vr.stderr ?? '').trim() || '对账跑不起来' }, 400)
+          const row2 = kind === 'case' ? (vout.cases ?? []).find((c) => c.file === file) : vout.blueprint
+          if (!row2) return send({ ok: false, text: `对账结果里没有 ${file}` }, 400)
+          if (!row2.ok) {
+            const bad = (row2.checks ?? []).filter((c) => !c.ok && c.hard !== false)
+            return send({ ok: false, text: `对账没过：${bad.map((c) => `${c.id}——${c.detail}`).join('；')}` }, 200)
+          }
+          by = 'ai:scribe'
+          fromFile = evFile
+        }
+        const tool = fileURLToPath(new URL('./tools/blueprint/confirm.mjs', import.meta.url))
+        const argv = ['--root', row.dir, kind === 'case' ? '--case' : '--blueprint', file, '--by', by, '--json']
+        if (fromFile) argv.push('--from', fromFile)
+        if (kind === 'blueprint') {
+          if (q.get('all') === '1') argv.push('--all')
+          else for (const s of q.getAll('slot')) argv.push('--slot', s)
+        }
+        const r = spawnSync(process.execPath, [tool, ...argv], { encoding: 'utf8' })
+        let out = null
+        try {
+          out = JSON.parse((r.stdout ?? '').trim().split('\n').pop())
+        } catch {
+          out = null
+        }
+        if (r.status !== 0 || !out?.ok) {
+          const why = (out?.findings ?? []).map((f) => `${f.code} ${f.message}`).join('；') || (r.stderr ?? '').trim()
+          return send({ ok: false, text: why || '确认失败' }, 400)
+        }
+        return send({ ok: true, text: out.text, status: out.status ?? 'stable', confirmed_slots: out.confirmed_slots ?? [] })
       }
 
       if (op === 'catalog') {
@@ -307,14 +778,44 @@ export function apply(ctx, rawConfig) {
         const top = Math.min(Math.max(Number(q.get('top')) || 20, 1), 100)
         if (!query) return send({ ok: true, q: '', total: 0, rows: [] })
         const docs = collectDocs(lib)
-        const { hits } = search(buildIndex(docs), query, { top })
+        const index = buildIndex(docs)
+        // 语义层可选：装了就用（混合 α=0.9），`?lexical=1` 强制词面。
+        // 面板里第一次查询会等模型加载（约 1–3s，之后常驻），换来的是白话问法能捞到条目。
+        let hits = null
+        let dense = null
+        if (String(q.get('lexical') ?? '') !== '1') {
+          const embedder = await loadEmbedder({
+            model: String(q.get('model') ?? DEFAULT_MODEL),
+            cacheDir: path.join(lib, 'packs', '.scribe', 'models'),
+            extraDir: process.env.DSH_SCRIBE_EMBED_DIR,
+          })
+          if (embedder) {
+            try {
+              const { scores, stats } = await denseScores(lib, docs, embedder, query)
+              const merged = hybrid(index, query, scores, { alpha: DEFAULT_ALPHA, top })
+              hits = merged.hits
+              dense = { model: embedder.model, alpha: DEFAULT_ALPHA, reused: stats.reused, computed: stats.computed }
+            } catch {
+              hits = null
+            }
+          }
+        }
+        if (!hits) {
+          const r = search(index, query, { top })
+          hits = r.hits
+        }
         // 翻库是"知识真的被查"的地方：查了什么、命中了哪几条，都记下来（正文不记）
         appendInfluence(lib, { kind: 'ask', source: 'panel', q: query, session: String(q.get('session') ?? ''), hits: hits.map((h) => hitBrief(h.doc)) })
+        // 词面对不上时要说出来。以前只给 20 条"看起来像"的结果，人和 agent 都会以为
+        // "库里有但是排得不好"——实际是查询的词库里没有（第 134 轮：留出集 5/11 题交集为 0）。
+        const hint = askHint(diagnose(index, query, hits), { dense: !!dense })
         return send({
           ok: true,
           q: query,
           total: docs.length,
           hits: hits.length,
+          dense,
+          hint,
           rows: hits.map(({ doc, score }) => ({
             key: doc.key,
             slug: doc.slug,
@@ -342,7 +843,7 @@ export function apply(ctx, rawConfig) {
         const title = String(row.meta.title ?? rel)
         const body = String(row.body ?? '').trim()
         // 读过哪条：和召回、翻库并列成一条时间线
-        appendInfluence(lib, { kind: 'open', key, title: title.slice(0, 120), slug: key.slice(0, cut) })
+        appendInfluence(lib, { kind: 'open', key, title: title.slice(0, 120), slug: key.slice(0, cut), session: sessionId })
         // 相关条目：BM25 候选，只给排序不给阈值——"像不像"由人看，不在这里裁决
         let related = []
         try {
@@ -379,24 +880,44 @@ export function apply(ctx, rawConfig) {
         const rows = evaluateCases(buildIndex(docs), cases, { baseline })
         const groups = {}
         for (const [name, list] of groupedRows(rows)) {
+          // 失效组的成员本来就不进指标（metrics 会把它们滤掉），这里报条数，
+          // 别报成 n:0 那种"看着像零题"的东西。
+          if (name.startsWith('失效')) {
+            groups[name] = { n: list.length, dead: true }
+            continue
+          }
           const m = metricsOf(list)
           groups[name] = { n: m.n, top1: m.top1, top3: m.top3, top5: m.top5, mrr: Number(m.mrr.toFixed(4)) }
         }
-        return send({ ok: true, total: docs.length, cases: cases.length, baseline, groups })
+        // 失效题要单独摆出来：它们不进指标，但"用例指向的条目没了"这件事本身要看得见，
+        // 否则停用一个包之后，检索数字会莫名其妙地永久偏低。
+        const dead = rows.filter((r) => r.feasible === false).map((r) => ({ target: r.target, q: r.q, phrasing: r.phrasing, holdout: !!r.holdout }))
+        return send({ ok: true, total: docs.length, cases: cases.length, feasible: cases.length - dead.length, baseline, groups, dead })
       }
 
       // 体检：lint 结果 + 来源分布，面板上一行就能看出库里有没有坏东西
       if (op === 'dashboard') {
         // 仪表盘数据。会话视图的标签页按需再收窄（事件里带 session），
         // 服务端不做过滤：切"本会话/全部"不该再打一次请求。
-        return send({ ok: true, ...buildDashboardData(lib, { session: String(q.get('session') ?? '') }) })
+        return send({
+          ok: true,
+          ...buildDashboardData(lib, { session: String(q.get('session') ?? '') }),
+          // 示例包可能没随包安装（精简发布），面板据此决定要不要显示「看示例」
+          sample: Boolean(samplePackDir()),
+        })
       }
       if (op === 'check') {
         const profile = q.get('profile') === 'deliver' ? 'deliver' : 'local'
         const rows = []
         // 只查"在用"的包：停用的包在 disabled/ 下，体检它们只会平白报一堆无所谓的错
+        // 同一个目录只查一次：`local/local-okf` 与 `packs/local-okf` 并存时，
+        // 两边各列一行会让体检行数、概念数都翻倍（面板上看着像多了一个包）。
+        const seen = new Set()
         for (const r of [...listLocal(lib), ...listPacks(lib).filter((x) => x.enabled !== false)]) {
           if (!r.dir || !fs.existsSync(r.dir)) continue
+          const realDir = fs.realpathSync(r.dir)
+          if (seen.has(realDir)) continue
+          seen.add(realDir)
           const { findings, stats } = lintDir(r.dir, { profile })
           rows.push({
             slug: r.slug,
@@ -557,8 +1078,21 @@ export function apply(ctx, rawConfig) {
           const r = removeDownload({ root: lib, slug })
           return send({ ok: true, text: r.text, undo: { id: r.trash, label: `撤销删除 ${r.slug}` } })
         } else if (action === 'restore') {
-          const r = restoreTrash({ root: lib, id: String(q.get('id') ?? '') })
-          text = `${r.slug} 已放回下载区`
+          const id = String(q.get('id') ?? '')
+          // 项目删除的撤销走同一颗「撤销」按钮：回收站里是 run-* 就还给 runs/。
+          if (id.startsWith('run-')) {
+            const bin = path.join(lib, '.state', 'trash')
+            const metaFile = path.join(bin, `${id}.json`)
+            const target = path.join(lib, 'runs', String(JSON.parse(fs.readFileSync(metaFile, 'utf8')).slug ?? ''))
+            if (fs.existsSync(target)) return send({ ok: false, text: 'runs/ 里已经有同名项目，先处理掉它再撤销' }, 400)
+            fs.mkdirSync(path.dirname(target), { recursive: true })
+            fs.renameSync(path.join(bin, id), target)
+            fs.rmSync(metaFile, { force: true })
+            text = `项目已放回 ${path.basename(target)}`
+          } else {
+            const r = restoreTrash({ root: lib, id })
+            text = `${r.slug} 已放回下载区`
+          }
         } else if (action === 'notes') {
           const row = findAny(slug)
           if (!row) return send({ ok: false, text: `没有这个包：${slug}` }, 404)
@@ -581,7 +1115,13 @@ export function apply(ctx, rawConfig) {
         } else if (action === 'open') {
           const which = String(q.get('which') ?? 'lib')
           const paths = libraryPaths(lib)
-          const dir = { lib: paths.root, local: paths.local, downloads: paths.downloads, packs: paths.packs, disabled: paths.disabled }[which]
+          let dir = { lib: paths.root, local: paths.local, downloads: paths.downloads, packs: paths.packs, disabled: paths.disabled }[which]
+          // 项目的产物在 runs/<slug>：只让开已存在的项目目录，不拼任意路径。
+          if (which === 'run') {
+            if (!/^[\w.\-\u4e00-\u9fa5]+$/.test(slug)) return send({ ok: false, text: '缺项目 id' }, 400)
+            dir = path.join(lib, 'runs', slug)
+            if (!fs.existsSync(path.join(dir, 'project.json'))) return send({ ok: false, text: '没有这个项目' }, 404)
+          }
           if (!dir) return send({ ok: false, text: '未知目录' }, 400)
           const opened = await openInFileManager(dir)
           text = opened.ok ? `已打开 ${dir}` : `打不开文件管理器：${opened.error}（目录：${dir}）`
@@ -626,17 +1166,21 @@ export function apply(ctx, rawConfig) {
         kind: 'prefix',
         path: '/okf/viz',
         resource: async (request) => {
-          const key = new URL(request.url).pathname.replace(/^\/okf\/viz\/?/, '').replace(/\/+$/, '')
+          const url = new URL(request.url)
+          const key = url.pathname.replace(/^\/okf\/viz\/?/, '').replace(/\/+$/, '')
           // 两种寻址：库里的包用包名（slug 是 kebab-case，拼不出 ..），
           // 对话产出用登记过的哈希——它没有名字，也不该让 URL 带路径。
-          const dir = vizRoots.get(key) ?? packDir(key)
-          if (!dir) {
-            return new Response('这个目录没有登记过可视化', {
-              status: 404,
-              headers: { 'content-type': 'text/plain; charset=utf-8' },
-            })
-          }
-          return vizResponse(dir, path.basename(dir))
+          // 多库时地址要带 `?library=`，否则看的是另一个库里的同名包。
+          return withLibrary(url.searchParams.get('library'), () => {
+            const dir = vizRoots.get(key) ?? packDir(key)
+            if (!dir) {
+              return new Response('这个目录没有登记过可视化', {
+                status: 404,
+                headers: { 'content-type': 'text/plain; charset=utf-8' },
+              })
+            }
+            return vizResponse(dir, path.basename(dir))
+          })
         },
       }),
     )
@@ -666,7 +1210,7 @@ export function apply(ctx, rawConfig) {
         kind: 'prefix',
         path: '/okf/dash',
         resource: async (request) => {
-          const lib = resolveLibraryDir(cfg.libraryDir)
+          const lib = currentLib()
           const session = String(new URL(request.url).searchParams.get('session') ?? '')
           const html = renderDashboardHtml(buildDashboardData(lib, { session }))
           return new Response(html, {
@@ -703,6 +1247,15 @@ export function apply(ctx, rawConfig) {
         resource: libApi,
       }),
     )
+    // 宿主规定 resource 路由只答 GET/HEAD，POST 一律 405（"任何其他方法收到 405 且不读 body"）。
+    // 报告要写，所以单挂一条 exact 的 node handler：GET 读、POST 写，body 自己读流。
+    webCtx.effect(() =>
+      webCtx.webServer.register({
+        kind: 'exact',
+        path: '/okf/lib/report',
+        handler: reportHttp,
+      }),
+    )
     try {
       webOrigin = webCtx.webServer.getOrigin()
     } catch {
@@ -720,7 +1273,7 @@ export function apply(ctx, rawConfig) {
   // 产出目录在库里的 local/ 下 → 今日额度按整库算；在库外（bundleDir 指到别处）→ 只算它自己。
   // 后一种情况是测试和"产出放在任意目录"的用法，不该被用户库的历史用量牵连。
   const ledgerRoots = (extra) => {
-    const lib = resolveLibraryDir(cfg.libraryDir)
+    const lib = currentLib()
     if (!extra || !insideOf(extra, libraryPaths(lib).local)) return extra ? [extra] : []
     const local = libraryPaths(lib).local
     const out = []
@@ -739,7 +1292,7 @@ export function apply(ctx, rawConfig) {
   // 只有产出在库里时才读它——库外的产出（测试、临时目录）读的是另一套库，串味没道理。
   const overridePath = (lib) => libraryPaths(lib).state
   const capsFor = (bundleDir) => {
-    const lib = resolveLibraryDir(cfg.libraryDir)
+    const lib = currentLib()
     // 库是显式配的，或者产出就在这个库里 → 认这个库的放宽记录。
     // 两者都不是（测试、临时目录）→ 不读，免得把真实用户库的额度串进来。
     const explicit = typeof cfg.libraryDir === 'string' && cfg.libraryDir.trim() !== ''
@@ -844,7 +1397,7 @@ export function apply(ctx, rawConfig) {
         try {
           const turns = turnsFromSession(agent.session)
           const task = turns.find((x) => x.role === 'user')?.text ?? ''
-          const lib = resolveLibraryDir(cfg.libraryDir)
+          const lib = currentLib()
           const askPath = path.join(fileURLToPath(new URL('./tools/ask.mjs', import.meta.url)))
           const hint = buildSubagentHint({ lib, task, askPath })
           if (hint) hintText = hint.text
@@ -882,7 +1435,7 @@ export function apply(ctx, rawConfig) {
   const liveAgents = new Map()
 
   // 锁文件跟着库走：配置同一个库的两个进程，锁也在同一个地方。
-  const lockRootOf = () => path.join(libraryPaths(resolveLibraryDir(cfg.libraryDir)).state, 'locks')
+  const lockRootOf = () => path.join(libraryPaths(currentLib()).state, 'locks')
 
   const notesHint = (r) => {
     const notes = r.projection?.ok?.find((p) => p.name === 'notes')?.detail
@@ -938,7 +1491,7 @@ export function apply(ctx, rawConfig) {
       // 召回是"花掉的钱"，这里是"做出来的东西"——标签页默认只给人看后者。
       if (result?.ok && !result.skipped) {
         const written = Array.isArray(result.applied?.written) ? result.applied.written : []
-        appendInfluence(resolveLibraryDir(cfg.libraryDir), {
+        appendInfluence(currentLib(), {
           kind: 'distill',
           session: sessionIdOf(agent),
           segments: result.segments ?? 0,
@@ -1026,11 +1579,13 @@ export function apply(ctx, rawConfig) {
       const index = buildIndex(collectDocs(libDir))
       const rows = evaluateCases(index, cases, { baseline })
       const table = formatTable(rows)
-      const missed = verbose ? rows.filter((r) => !r.rank || r.rank > 5) : []
+      const dead = rows.filter((r) => r.feasible === false)
+      const missed = verbose ? rows.filter((r) => r.feasible !== false && (!r.rank || r.rank > 5)) : []
       return {
         kind: 'success',
         text:
-          `检索评测：${cases.length} 题 / ${index.docs.length} 条概念${baseline ? '（旧公式）' : ''}\n${table}` +
+          `检索评测：${cases.length - dead.length}/${cases.length} 题有效 / ${index.docs.length} 条概念${baseline ? '（旧公式）' : ''}\n${table}` +
+          (dead.length ? `\n\n失效用例（目标已不在库里，不计入指标；包里改过名或停用过就重写这几题）：\n` + dead.map((r) => `- ${r.target}  ←「${r.q}」`).join('\n') : '') +
           (missed.length ? `\n\n未进 Top5：${missed.length} 题\n` + missed.map((r) => `- rank=${r.rank ?? 'MISS'} ${r.q}`).join('\n') : ''),
       }
     },
@@ -1080,7 +1635,7 @@ export function apply(ctx, rawConfig) {
     async lib(agent, rest) {
       const parts = String(rest ?? '').trim().split(/\s+/).filter(Boolean)
       const [op = 'list', ...args] = parts
-      const lib = resolveLibraryDir(cfg.libraryDir)
+      const lib = currentLib()
       const root = rootFor(agent)
 
       if (op === 'list') {
@@ -1361,7 +1916,7 @@ export function apply(ctx, rawConfig) {
       }
       const name = target.join(' ')
       const produce = !name || name === 'produce'
-      const lib = resolveLibraryDir(cfg.libraryDir)
+      const lib = currentLib()
       let dir
       let outPath
       let label
@@ -1489,7 +2044,7 @@ export function apply(ctx, rawConfig) {
   // 召回：一段常驻文字，按会话开关。
   // 关着返回空串——DSH 的约定是"空文本不贡献"，所以关就是真的 0。
   // 位置在提示词里，是稳定前缀：内容不随库变化，缓存不会被它冲掉。
-  const libDir = resolveLibraryDir(cfg.libraryDir)
+  const libDir = currentLib()
   // 笔记是热层，放库根下（不是产出目录的兄弟）：否则每个工作区的产出旁边都会多一个 notes/，
   // 而且它会被当成一个"没有 index.md 的包"出现在面板里。
   if (!path.isAbsolute(cfg.notesDir)) cfg.notesDir = path.join(libDir, cfg.notesDir)
@@ -1538,31 +2093,85 @@ export function apply(ctx, rawConfig) {
     }),
   )
 
+  // 模型能调的工具（只读组）：一动词一工具，与 CLI 同一实现。
+  // 为什么不是一个带 action 的大工具，见 docs/tool-contracts.md 的推导。
+  if (ctx.tools?.register) {
+    try {
+      const getLib = () => currentLib()
+      // 每个工具都加一个可选 `library`：不传就是当前库，传了按 id 切。
+      // 在这里统一包一层，而不是改 13 个工具定义——改一处、语义一致、不会漏。
+      const withLibParam = (tool) => ({
+        ...tool,
+        parameters: {
+          ...tool.parameters,
+          properties: {
+            ...(tool.parameters?.properties ?? {}),
+            library: {
+              type: 'string',
+              description: '可选：库的 id（多库时用，见 scribe_list 返回的 library 字段）。不传就是当前库',
+            },
+          },
+        },
+        execute: (args) => withLibrary(args?.library, () => tool.execute(args)),
+      })
+      for (const tool of [...createReadTools({ getLib }), ...createWriteTools({ getLib })]) {
+        ctx.tools.register(withLibParam(tool))
+      }
+    } catch (e) {
+      // 工具注册失败不该拖垮插件：面板、命令、蒸馏都不依赖它
+      console.warn('[dsh-scribe] 注册工具失败：', String(e?.message ?? e))
+    }
+  }
+
+  // 许可策略：可重算/只新建/可撤销的放行，改知识本体的 ask。
+  // 只问那几件不可逆的事——按类别例行打扰会把用户练成一挥手放过（SAFETY SENTRY）。
+  if (ctx.on) {
+    ctx.on('tools/pre-execute', async (exec, next) => {
+      const d = preExecuteDecision(exec?.name, exec?.arguments)
+      return d.kind === 'allow' ? next() : d
+    })
+  }
+
   // 一个 skill，两条路共用同一份写法：人/agent 手写，或者读图。
   // 常驻成本只有目录里那一行描述；正文等模型真要用时才进上下文。
   // 官方 okf-generate / okf-consume 是给别人的工具写的，这里只留 DSH 里会踩到的部分，
   // 校验也从他们的 validate.py（要 Python + PyYAML）换成本插件自己的 lint。
   ctx.inject?.(['skills'], (skillCtx) => {
-    const file = fileURLToPath(new URL('./skills/okf.md', import.meta.url))
-    const candidate = {
-      name: 'okf',
-      description:
-        '把笔记、文档或对话整理成 OKF 知识包（Markdown + frontmatter）：写概念、记出处、写索引，或从本地知识库按信任层回答问题。',
+    const skill = (name, description, file) => ({
+      name,
+      description,
       invocation: { modelInvocable: true, userInvocable: true },
       provider: 'dsh-scribe',
       source: 'bundled',
       rank: 600,
-      locator: file,
-    }
+      locator: fileURLToPath(new URL(`./skills/${file}`, import.meta.url)),
+    })
+    // 两个 skill 共用同一个 provider：okf 讲"怎么记知识"，blueprint 讲"怎么把一族项目的做法与事故变成骨架"。
+    // 常驻成本各只有一行描述；正文按需加载。
+    const candidates = [
+      skill(
+        'okf',
+        '把笔记、文档或对话整理成 OKF 知识包（Markdown + frontmatter）：写概念、记出处、写索引，或从本地知识库按信任层回答问题。',
+        'okf.md',
+      ),
+      skill(
+        'blueprint',
+        '把一类项目的施工知识沉淀成可填充的实施蓝图（槽骨架 + 分叉取值 + 失败事故），或从知识库给蓝图逐槽找填料、跑验收。',
+        'blueprint.md',
+      ),
+    ]
     const provider = {
       name: 'dsh-scribe',
-      list: async () => [candidate],
-      get: async () => ({
-        ...candidate,
-        // 文件里带 frontmatter 是为了能直接拷进 ~/.dsh/skills/okf/SKILL.md 用；
-        // 程序注册时那一段不该混进正文。
-        content: fs.readFileSync(file, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, ''),
-      }),
+      list: async () => candidates.map((c) => ({ ...c })),
+      get: async (candidate) => {
+        const c = candidate ?? candidates[0]
+        return {
+          ...c,
+          // 文件里带 frontmatter 是为了能直接拷进 ~/.dsh/skills/<name>/SKILL.md 用；
+          // 程序注册时那一段不该混进正文。
+          content: fs.readFileSync(c.locator, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, ''),
+        }
+      },
     }
     return skillCtx.effect(() => skillCtx.skills.registerProvider(() => provider))
   })
@@ -1627,6 +2236,85 @@ export function apply(ctx, rawConfig) {
         } catch (e) {
           return { kind: 'error', text: `scribe 出错：${String(e?.message ?? e)}` }
         }
+      },
+    }),
+  )
+
+  // 蓝图层：命令面板与命令行共用同一份实现（tools/blueprint/*.mjs），
+  // 这里只做"找到包 + 转发参数 + 把退出码翻成 success/error"。
+  // 子命令有上限：每多一个，agent 就多一次选错的机会（docs/blueprint-agent-spec.md §11）。
+  // 现在是 6 个：多出的 `plan` 是"拿蓝图去策划一个项目"，与 build（造骨架）不同层。
+  ctx.effect(() =>
+    ctx.commands.register({
+      name: 'blueprint',
+      description: '从同族案例抽蓝图、校验、逐槽找填料、策划一个项目、跑验收；project 把这几步串成一条带闸门的路',
+      input: {
+        hint: 'case <文件> [--kind paper] [--family 族] | build --family <族> [--write] | lint [包] | fill --family <族> [--write] | plan --blueprint <文件> --out <run 目录> [--name 项目名] | check --blueprint <文件> [--report 报告.json] | verify --root <包> (--case <文件> | --family <族>) | confirm --root <包> (--case <文件> | --blueprint <文件> --all | --family <族> --auto-ai [--by ai:verifier --from <verify.json>]) | project new --family <族> [--name 名] / project run|status --project <runs/<slug>>',
+      },
+      async handler({ agent, rawInput }) {
+        const [sub = 'lint', ...rest] = String(rawInput ?? '').trim().split(/\s+/).filter(Boolean)
+        const tools = {
+          case: 'case.mjs',
+          build: 'build.mjs',
+          lint: 'lint.mjs',
+          fill: 'fill.mjs',
+          plan: 'plan.mjs',
+          check: 'check.mjs',
+          confirm: 'confirm.mjs',
+          verify: 'verify.mjs',
+          project: 'project.mjs',
+        }
+        const script = tools[sub]
+        if (!script) return { kind: 'error', text: `未知子命令：${sub}（可用：${Object.keys(tools).join(' / ')}）` }
+        const argv = [...rest]
+        const lib = currentLib()
+        const valueOf = (name) => {
+          const i = argv.indexOf(name)
+          return i >= 0 ? String(argv[i + 1] ?? '') : ''
+        }
+        // 族在库里住哪个包：先找有 blueprints/<族>.md 的，再找案例里写着 family 的。
+        // 以前这里直接把会话产出目录当 --pack，build/fill 必然找不到 cases/。
+        const packForFamily = (family) => {
+          if (!family) return null
+          const packs = listPacks(lib).filter((p) => p.enabled !== false)
+          const withBp = packs.find((p) => fs.existsSync(path.join(p.dir, 'blueprints', `${family}.md`)))
+          if (withBp) return withBp
+          for (const p of packs) {
+            let names = []
+            try {
+              names = fs.readdirSync(path.join(p.dir, 'cases')).filter((n) => n.endsWith('.md'))
+            } catch {
+              continue
+            }
+            for (const n of names) {
+              try {
+                const text = fs.readFileSync(path.join(p.dir, 'cases', n), 'utf8')
+                if (new RegExp(`^family:\\s*["']?${family.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']?\\s*$`, 'm').test(text)) return p
+              } catch {
+                /* 读不出的案例交给 lint 报 */
+              }
+            }
+          }
+          return null
+        }
+        if (sub === 'lint' && !argv.length) argv.push(lib)
+        const needsPack = sub === 'build' || sub === 'fill' || (sub === 'project' && valueOf('--family'))
+        if (needsPack && !valueOf('--pack')) {
+          const family = valueOf('--family')
+          if (!family) return { kind: 'error', text: '缺 --family：先选族（/blueprint lint 看库里有哪些）' }
+          const pack = packForFamily(family)
+          if (!pack) {
+            return {
+              kind: 'error',
+              text: `库里没有族 ${family} 的案例或蓝图：先补案例（cases/），或用 --pack <包目录> 指定`,
+            }
+          }
+          argv.push('--pack', pack.dir)
+        }
+        const file = fileURLToPath(new URL(`./tools/blueprint/${script}`, import.meta.url))
+        const r = spawnSync(process.execPath, [file, ...argv], { encoding: 'utf8' })
+        const out = [r.stdout, r.stderr].filter(Boolean).join('\n').trim()
+        return { kind: r.status === 0 ? 'success' : 'error', text: out || `退出码 ${r.status}` }
       },
     }),
   )

@@ -3,7 +3,7 @@ name: okf
 description: Write, repair, or answer from an Open Knowledge Format (OKF) bundle — a directory of Markdown files with YAML frontmatter. Use when asked to make notes, docs, or knowledge into an OKF bundle, to write a concept into one, to check a bundle for conformance, or to answer a question from the local knowledge library with its trust level.
 license: Apache-2.0
 metadata:
-  version: "0.1.0"
+  version: "0.2.1"
   publisher: dsh-scribe
 ---
 

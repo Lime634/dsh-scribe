@@ -6,7 +6,7 @@
 // 2. 相关信息不要埋在长上下文中间（Lost in the Middle），所以段要小。
 
 // 与 package.json 的 version 保持一致（有测试守着，防漂移）
-export const PRODUCER = 'dsh-scribe/0.1.0'
+export const PRODUCER = 'dsh-scribe/0.2.1'
 
 const KIND_TABLE = `kind 只能取这五个之一：
 - preference  偏好：某人倾向于怎么做（"依赖用 uv"）

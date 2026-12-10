@@ -59,6 +59,35 @@ test('evaluateCases 按用例顺序返回 rank，且未命中记为 null', () =>
   assert.equal(rows2[1].rank, null)
 })
 
+test('失效题（目标已不在库里）单独计数，不进准确性指标', () => {
+  const docs = [
+    { key: 'p/facts/甲.md', slug: 'p', rel: 'facts/甲.md', title: '裁判翻转率', desc: '', tags: [], type: 'Fact', prior: '' },
+  ]
+  const cases = [
+    { target: 'p/facts/甲.md', phrasing: 'plain', q: '裁判翻转率', holdout: true },
+    { target: 'p/facts/已停用包里的.md', phrasing: 'plain', q: '裁判翻转率', holdout: true },
+  ]
+  const rows2 = evaluateCases(buildIndex(docs), cases)
+  assert.equal(rows2[0].feasible, true)
+  assert.equal(rows2[1].feasible, false)
+  // 分母只剩 1 题：以前会把不可能命中的那题算进去，报出来的数字永远偏低
+  const m = metrics(rows2)
+  assert.equal(m.n, 1)
+  assert.equal(m.dead, 1)
+  assert.equal(m.top1, 1)
+  // 失效题单独成组，不出现在留出集里
+  const g = grouped(rows2)
+  assert.equal(g.find(([n]) => n === 'plain(留出)')[1].length, 1)
+  assert.equal(g.find(([n]) => n.startsWith('失效'))[1].length, 1)
+  assert.ok(formatTable(rows2).includes('失效'))
+})
+
+test('metrics 对缺少 feasible 字段的老行按有效处理', () => {
+  const m = metrics([{ rank: 1 }, { rank: null }])
+  assert.equal(m.n, 2)
+  assert.equal(m.dead, 0)
+})
+
 test('随插件发布的 36 题用例可读、含留出集', () => {
   const cases = loadCases(CASES_FILE)
   assert.ok(cases.length >= 36)

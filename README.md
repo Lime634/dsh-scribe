@@ -1,64 +1,126 @@
-# dsh-scribe
+<p align="center" dir="ltr">
+  <b>English</b> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.ar.md">العربية</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
+  <a href="docs/i18n/README.ru.md">Русский</a> ·
+  <a href="docs/i18n/README.es.md">Español</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.ko.md">한국어</a>
+</p>
 
-把会话与文档蒸馏成**可交付的 OKF 知识包**的 [DeepSeek Harness](https://www.deepseek.com/harness/) 插件：每条概念都能追回原文，交互全在右侧面板里完成。
+<p align="center">
+  <img src="icon.svg" width="72" height="72" alt="dsh-scribe">
+</p>
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-425-brightgreen.svg)](test)
-[![Node](https://img.shields.io/badge/node-%E2%89%A520-339933.svg)](package.json)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4b6bfb.svg)](https://www.deepseek.com/harness/)
+<h1 align="center">dsh-scribe</h1>
 
-**[▶ 点开就能看：示例知识库（881 条概念 · 128 篇论文）](https://lime634.github.io/dsh-scribe/demo/)** —— 不用安装、不花 token，直接看成品长什么样。
+<p align="center">
+  Distill conversations and documents into <strong>deliverable OKF knowledge packs</strong><br>
+  <sub>A DeepSeek Harness plugin · verbatim quotes · immutable concepts · panel-first</sub>
+</p>
 
-![按类型与主题钻取的树视图](docs/viewer-tree.png)
+<p align="center">
+  <a href="https://github.com/Lime634/dsh-scribe/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Lime634/dsh-scribe/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/Lime634/dsh-scribe/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Lime634/dsh-scribe?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/Lime634/dsh-scribe?style=flat-square"></a>
+  <a href="package.json"><img alt="Node >= 20" src="https://img.shields.io/badge/node-%E2%89%A520-339933?style=flat-square"></a>
+  <a href="https://www.deepseek.com/harness/"><img alt="DeepSeek Harness plugin" src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-4b6bfb?style=flat-square"></a>
+</p>
 
-## 它是什么
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
+    <img src="docs/assets/dashboard-light.png" width="100%" alt="dsh-scribe dashboard: pack composition, project status, session output, and influence log">
+  </picture>
+</p>
 
-一条概念 = 一个 Markdown 文件，带类型、断言、逐字引文和可点开的出处。模型只参与"抽取"这一步，其余（切段、引文校验、判重、落盘、建索引）都是确定性代码，可重放。
+<p align="center"><sub>Dashboard: pack composition, project status, session output, and influence log. The screenshot comes from a real local knowledge library; the path is shown as <code>~/okf-lib</code>.</sub></p>
 
-> 知识库是 Agent 的，不是人的。用户自己的观点、需求、偏好默认不进包，除非他明确要求记下来。
+## Why dsh-scribe
 
-产物是 OKF 包：目录里放 `index.md`、概念文件与 `log.md`，可以被别的 agent 直接读，也可以打包发给别人。
+Conclusions, specs, and reproducible practices produced in a conversation usually disappear when the session ends. dsh-scribe writes them as entries that the next person—or the next agent—can read, and every entry can be traced back to its source.
 
-## 为什么
+It is not "automatic memory", and it does not stuff knowledge into the context. It does three things: read events, write packs, show them to humans.
 
-对话里产出的结论、规范条款、可复现的做法，通常会话一关就没了。dsh-scribe 把它们写成**能被下一个人（或下一个 agent）读到**的条目，并且每条都能追回原文。
+- **Verbatim quotes only**: a claim must match a contiguous substring of the source, or it is dropped. Cross-language cases (English source, Chinese claim) are downgraded to warnings.
+- **Concepts are immutable**: only add / retire / no-op decisions exist; history goes into `log.md` and is never overwritten.
+- **Recall is explicit**: nothing is injected into the context by default. Turning it on adds only a small library pointer, never concept bodies.
 
-三条硬约束决定了它的形状：
+## Features
 
-- **引文必须逐字**：抽取出的断言必须能在原文里找到连续子串，否则丢；
-- **概念不可原地改**：只有 add / retire / noop，历史不被覆盖；
-- **召回是显式动作**：默认不往上下文里塞任何东西，开了也只多一段约 53 token 的库指针。
+- 🧠 **Conversation distillation**: only new messages after the cursor, processed in segments; pause and resume at any time.
+- 📄 **Document / URL ingestion**: long documents are segmented; `--span` extracts by sentence IDs while code copies the quote.
+- 🔒 **Verbatim quote gate**: every extracted claim must be found verbatim in the source.
+- 🧱 **Immutable concepts**: add / retire / no-op, recorded in `log.md`.
+- 🏷️ **Prior marker**: the source decides whether a concept is "the model already knows this" or "must look it up".
+- 🪟 **Panel-first**: search, health check, pack management, and cost preview without commands.
+- 🌳 **Tree view**: pack → type → topic → entry drill-down, fully inlined assets.
+- 📊 **Dashboard**: pack composition, project progress, session output, timeline, and influence log on one page.
+- 🧩 **Blueprints & cases**: case → blueprint → fill → plan → acceptance, shared by commands and tools.
+- 🛠️ **Commands & tools**: two commands (`/scribe`, `/blueprint`) and 13 `scribe_*` tools.
+- 🪶 **No runtime dependencies**: Node built-ins only; Node ≥ 20.
 
-## 能做什么
+## Contents
 
-| 能力 | 说明 |
+- [Demo](#demo)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [A real case](#a-real-case)
+- [How it works](#how-it-works)
+- [Configuration](#configuration)
+- [Development](#development)
+- [Status and roadmap](#status-and-roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Demo
+
+### Sidebar panel
+
+<p align="center">
+  <img src="docs/assets/panel-views.gif" width="340" alt="Sidebar panel switching between Overview, Projects, Search, and Sources">
+  <br><sub>Overview → Projects → Search → Sources (demo data; looping GIF)</sub>
+</p>
+
+Each view has one job:
+
+| View | Purpose |
 |---|---|
-| 会话蒸馏 | 只处理游标之后的新消息，按段推进，随时可停、可续 |
-| 文档 / 网址入库 | 一份长文档切成多段，跨段引用同一条概念时去重 |
-| 逐字引文闸门 | 英文原文、中文断言的跨语言场景降级为警告而不是丢弃 |
-| 概念不可变 | 新增 / 退休 / 无变化三种决策，写进 `log.md`，历史可回放 |
-| 先验标记 | 来源决定这条是"模型本来就知道"还是"必须查库"，写进 frontmatter |
-| 面板优先 | 预览代价、按段续跑、放宽额度、翻库搜索、包管理都不用打命令 |
-| 树视图 | 包 → 类型 → 主题 → 条目四层，可钻取、可搜索，纯内联 SVG |
-| 零成本示例 | 随插件附一份 881 条概念的示例包，装完即可打开，不花 token |
-| 会话视图标签页 | 顶部「知识库」标签页与独立仪表盘同一份渲染，15 秒刷新，看本会话产出与库构成 |
-| 影响记录 | 召回、翻库（面板/命令/CLI 三入口）、蒸馏产出都记一笔；页面里写明它证明"参与"不证明"因果" |
-| 子 agent 入口 | 按子任务文本匹配最相关的包，只给入口不给闸门，替掉全库地图（约 143 vs 329 token） |
+| Overview | Pack size, health check, distillation entry point, recall toggle |
+| Projects | Cases, blueprints, and project state per pack; advance, open, export, delete in place |
+| Search | Library search and hit distribution |
+| Sources | Pack enable/disable, case bodies, human confirmation state |
 
-## 安装
+Project rows do not show a wall of buttons: exactly three entries—"Advance / Done", "Open", and "More"—with everything else in the menu.
 
-DSH 的插件安装收四种地址，挑一种即可。插件不发布到 npm，所以没有 `npm i` 这条路。
+<p align="center">
+  <img src="docs/assets/panel-projects.png" width="340" alt="Project row and More menu: plan, report, acceptance, fill results, export, delete">
+</p>
 
-| 方式 | 怎么做 | 适合 |
+### Dashboard
+
+The dashboard is a standalone page at `/okf/dash`, rendered from the same data as the sidebar. It gives the big picture without turning the panel into a wall of information: pack composition, project progress, session output, timeline, and influence log.
+
+### Tree view
+
+<p align="center">
+  <img src="docs/assets/tree.png" width="720" alt="Tree view: UI design knowledge pack drilled down by type and topic">
+</p>
+
+`/scribe viz` renders a pack into a self-contained HTML page: pack → type → topic → entry. Click a sector to drill in, click an entry for details, use the breadcrumb to go back. No CDN, no network.
+
+## Quick start
+
+The plugin is not published to npm; the repository root is the plugin root. In DSH, open **Plugins → Install** and use one of these addresses:
+
+| Method | Address | Good for |
 |---|---|---|
-| 插件市场索引 | 插件 → 发现 → 添加索引源：`https://lime634.github.io/dsh-scribe/market/index.json` | 一键装、能看到更新 |
-| git 提交直装 | 插件 → 安装，填 `github:Lime634/dsh-scribe#<提交 SHA>`（SHA 从提交历史或 Release 说明里取） | 不要索引，按提交固定 |
-| 发行版 tarball | 在 Releases 页下载附件 `.tgz`，填 `file:/绝对路径/文件名.tgz` | 内网、离线 |
-| 本地目录 | profile 的 `dependencies` 写 `link:/path/to/dsh-scribe` | 改代码 |
+| Git commit | `github:Lime634/dsh-scribe#<commit SHA>` | Pinning to a specific commit |
+| Release tarball | `file:/absolute/path/dsh-scribe-<version>.tgz` | Offline or intranet |
+| Local directory | `link:/path/to/dsh-scribe` | Editing the code |
 
-索引托管在 GitHub Pages（`raw.githubusercontent.com` 与 `cdn.jsdelivr.net` 在部分网络下不通，所以不走那两个）。市场条目按 **git 提交**固定，装到的是仓库里某一次提交，不是"最新"。
-
-本地目录这一种的 profile 片段：
+Profile snippet for the local-directory method:
 
 ```jsonc
 {
@@ -67,120 +129,119 @@ DSH 的插件安装收四种地址，挑一种即可。插件不发布到 npm，
 }
 ```
 
-配置项、默认值与说明都在 [`cordis.patch.yml`](cordis.patch.yml) 里，逐条带注释。
+The `dsh-scribe-<version>.tgz` on the Releases page is produced by `npm pack`; it contains the same files as the npm package—only what the plugin needs at runtime. After installation, the **Knowledge** panel appears in the right sidebar.
 
-安装后右侧栏会出现「知识库」面板；第一次打开还没有任何包时，点 **看示例** 就能看到随插件附带的 881 条示例知识库。
+## Usage
 
-只要知识包、不装插件：`examples/agent-engineering/` 本身就是一份完整 OKF 包，`git clone` 后把目录拷进库目录即可；面板里也能整目录下载。
+### Commands
 
-## 用法
-
-命令（对话里输入）：
-
-| 命令 | 作用 |
+| Command | Purpose |
 |---|---|
-| `/scribe run` | 读本会话的新消息 → 抽成断言（带逐字引用）→ 判重 → 写进包 |
-| `/scribe ingest <文件\|网址> [--span]` | 把一份文档抽成同一个包里的概念 |
-| `/scribe ask <主题>` | 翻库：命中数、类型分布、候选标题 |
-| `/scribe eval [--verbose]` | 检索质量的固定 36 题评测（含留出集） |
-| `/scribe map` | 重建注入用的库地图 |
-| `/scribe lint [deliver]` | 检查包合规性与本机信息泄漏 |
-| `/scribe status` | 条数、游标、今日 token、连续失败次数 |
-| `/scribe viz [包名]` | 把包渲染成树视图并在浏览器打开 |
-| `/scribe verify <路径>` | 人确认一条（`verified` 只能由人写） |
-| `/scribe lib …` | 包的启用/停用/采用/回收站 |
+| `/scribe run` | Read new messages in this session → extract claims (with verbatim quotes) → deduplicate → write to the pack |
+| `/scribe ingest <file\|url> [--span]` | Distill a document into concepts in the same pack |
+| `/scribe ask <topic>` | Search the library: hit count, type distribution, candidate titles |
+| `/scribe eval` | Fixed 36-question retrieval evaluation (including a holdout set) |
+| `/scribe lint [deliver]` | Check pack conformance and local-information leaks |
+| `/scribe status` | Concept count, cursor, tokens today, consecutive failures |
+| `/scribe viz [pack]` | Render the pack as a tree view and open it in the browser |
+| `/scribe verify <path>` / `/scribe why <path>` | Human confirmation; print the original verbatim quote |
+| `/scribe lib …` | Enable, disable, adopt, trash, and reconcile packs |
+| `/blueprint …` | Cases, blueprints, slot filling, planning, acceptance |
 
-右侧面板（不用打命令）：翻库搜索、库体检、检索自检、召回开关、包管理、蒸馏前预览代价。
+`/scribe eval` reads the bundled `evals/retrieval-cases.json`, so cases and scoring share one implementation.
 
-## 示例包与来源
+### Tools
 
-`examples/agent-engineering/` 是一份用 128 篇论文蒸馏出来的示例包：**881 条概念、1573 条关系**，覆盖知识库与蒸馏、工具使用、代码工程、算法与数据、语言学、设计哲学等主题。
+The plugin registers 13 agent tools:
 
-它同时是：
+- Read-only (6): `scribe_ask`, `scribe_list`, `scribe_show`, `scribe_lint`, `scribe_verify`, `scribe_check`
+- Write (7): `scribe_case`, `scribe_build`, `scribe_fill`, `scribe_confirm`, `scribe_plan`, `scribe_report`, `scribe_project`
 
-- 插件里 `/okf/sample` 和面板「看示例」按钮的数据源（纯静态渲染，不调用模型）；
-- 页面 [`demo/index.html`](demo/index.html) 的构建输入，也就是上面那个 Pages 链接；
-- 写法参考：新写概念时可以对照它的 `sources` 与 `related`。
+Write tools only preview by default; pass `write` / `--write` to persist.
 
-**蒸馏了哪些论文：[PAPERS.md](PAPERS.md)** —— 由 `tools/papers.mjs` 从每条概念的 `sources:` 字段自动抽出，共 109 个可追溯来源（101 篇 arXiv 论文 + 8 篇标准与工程文献），并标注每一篇被多少条概念引用。清单是生成出来的，不会跟包漂移。
+## A real case
+
+The sidebar and dashboard remake of dsh-scribe itself was produced with the knowledge-engineering workflow:
+
+| Stage | Result |
+|---|---|
+| Cases | 9 UI case files: Carbon SideNav, Linear keyboard-first, dashboard patterns, and more |
+| Blueprint | `panel-remake`: 6 slots, from inventory and navigation model to dual-track acceptance |
+| Acceptance | 6/6 slots passed; 24/24 interaction tasks passed |
+| Outcome | Four views, a 3-entry action row, dashboard section navigation, container-query layout |
+
+The cases and blueprints live in the local knowledge library (`~/okf-lib/packs/ui-design/`) and are not shipped with the plugin. The panel's **Sources** view and `/scribe lib` can read them directly.
+
+## How it works
+
+```text
+conversation / document
+   │
+   ├─ segment (token limit, with overlap)
+   ├─ extract (the only model call)
+   ├─ verbatim quote gate (drop if no contiguous match)
+   ├─ deduplicate (same source + similar claim)
+   └─ add / retire / no-op → write pack → rebuild index.md / log.md
+```
+
+Budget sits outside the pipeline: before each call it estimates "how much this segment costs, how much is left today". If the budget is insufficient it stops, commits finished segments, and offers "raise the limit" or "run the first N segments".
+
+## Configuration
+
+Every option lives in [`cordis.patch.yml`](cordis.patch.yml) with inline comments:
+
+| Key | Default | Description |
+|---|---|---|
+| `bundleDir` | `''` | Empty = `<library>/local/<workspace>`; a relative path resolves against the session cwd |
+| `libraryDir` | `''` | Empty = `~/okf-lib` |
+| `maxInputTokens` | `4000` | Input limit for one distillation call |
+| `allowAssistant` | `true` | Whether to accept "assistant + public URL" entries |
+| `includeUserClaims` | `false` | User opinions/facts are excluded unless explicitly requested |
+| `subagentHints` | `true` | Sub-agents receive only the most relevant pack pointer |
+| `maxTokensPerRun` / `maxTokensPerDay` | `50000` / `100000` | Per-run / per-day token caps |
+| `provider` / `model` | `deepseek-account` / `deepseek-flash` | Must match the profile's default model |
+| `auto` / `idleMinutes` | `false` / `10` | Idle auto-distillation; off by default because it spends tokens |
+
+## Development
+
+Node ≥ 20, no runtime dependencies.
 
 ```bash
-node tools/papers.mjs --dir examples/agent-engineering   # 重新生成论文清单
-node tools/build-demo.mjs                                # 重新生成 demo/index.html
+npm test        # Node's built-in test runner, full suite
 ```
 
-## 工作原理
+CI runs the same suite on Node 20 / 22 / 24 and checks the `npm pack` contents.
 
-```
-会话事件 / 文档 ──▶ 切段（按 token 上限，保留重叠）
-                        │
-                        ▼
-                  抽取（唯一一次模型调用）
-                        │
-              ┌─────────┴─────────┐
-              ▼                   ▼
-        逐字引文校验          判重（同论文 + 断言相似）
-              │                   │
-              └─────────┬─────────┘
-                        ▼
-             add / retire / noop → 落盘 → 重建 index.md / log.md
-```
-
-预算在流水线外面：每次调用前先算"这段要花多少、今天还剩多少"，不够就停下来把已完成的段提交掉，并在面板里给出「放宽到多少」或「只跑前 N 段」。
-
-## 设计依据
-
-这版设计不是拍脑袋来的，几条关键结论都有实测：
-
-| 结论 | 依据 |
-|---|---|
-| 检索在自然问法下很弱（Top1 16.7%，留出集 1/12） | 36 题评测，`evals/retrieval-cases.json` |
-| 论文知识与模型先验高度重合，不改变决策 | 裸问 vs 附库对照，6/6 同答 |
-| 只有"与先验相反 + 本机实测"的条目会改变回答 | 数字题 0/6 → 6/6，判断题 0/3 → 3/3 |
-| 抽取器自身方差 ≈ 11% CV | 三次独立抽取 |
-
-## 目录结构
-
-```
+```text
 .
-├── index.js            # 宿主接线：命令、系统提示段、HTTP 面板接口
-├── client.js           # 浏览器侧：右侧面板（React，无构建步骤）
-├── src/                # 全部逻辑
-│   ├── ingest.js       # 切段 → 抽取 → 闸门 → 落盘
-│   ├── quotes.js       # 逐字引文校验（含跨语言降级）
-│   ├── reconcile.js    # 判重与决策
-│   ├── lint.js         # 包级校验（含可交付性）
-│   ├── prior.js        # 先验标记：来源决定"是否模型已知"
-│   ├── search.js       # 检索唯一实现（CLI、命令、评测共用）
-│   ├── budget.js       # 预算估算与"跑多少段"的规划
-│   ├── influence.js    # 影响记录（召回/翻库/蒸馏，只记标题不记正文）
-│   ├── dash.js         # 仪表盘渲染（自包含 HTML）
-│   └── viz.js          # 树视图渲染（自包含 HTML）
-├── viewer/             # 浏览器侧渲染：旭日图、仪表盘、设计令牌、marked
-├── examples/           # 示例包（agent-engineering 881 条 + 3 条最小样例）
-├── demo/               # Pages 用的静态演示页（由 tools/build-demo.mjs 生成）
-├── tools/              # 随插件安装的 CLI 与构建脚本
-├── evals/              # 36 题固定评测用例（含留出集）
-├── skills/okf.md       # 给 agent 的写法与翻库规范
-└── test/               # 425 个测试，`node --test`
+├── index.js            # host wiring: commands, system prompt, HTTP panel API
+├── client.js           # browser side: right sidebar panel (React, no build step)
+├── cordis.patch.yml    # plugin configuration
+├── src/                # all logic
+├── viewer/             # panel and standalone page assets
+├── tools/              # ask.mjs and blueprint/*.mjs CLIs
+├── skills/             # OKF / blueprint guidance for agents
+├── locale/             # Chinese and English strings
+├── evals/              # retrieval evaluation cases (needed by /scribe eval)
+├── test/               # tests
+└── docs/assets/        # README screenshots and GIF (not shipped with the plugin)
 ```
 
-## 开发
+## Status and roadmap
 
-要求 Node ≥ 20，无运行时依赖。
+0.x: the panel and tool contracts may still change; breaking changes go into [CHANGELOG.md](CHANGELOG.md).
 
-```bash
-node --test test/               # 425 个测试（1 个依赖真实语料的用例在缺语料时自动跳过）
-node cli.js lint examples/okf   # 校验仓库里那份 3 条概念的样例包
-node tools/ask.mjs "主题" --lib /path/to/okf-lib   # 翻库
-```
+- Short term: a fuller project view for reading and accepting cases/blueprints.
+- Mid term: multiple libraries on one machine, with retrieval and citations across them.
+- Long term: stabilise the OKF read/write boundary before talking about 1.0.
 
-贡献前请读 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+## Contributing
 
-## 变更记录
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing.
+- Report security issues privately via [SECURITY.md](SECURITY.md); do not open a public issue.
+- By participating you agree to [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- Use the [issue templates](.github/ISSUE_TEMPLATE/) for bugs and feature requests.
 
-历次改了什么见 [CHANGELOG.md](CHANGELOG.md)。
-
-## 许可证
+## License
 
 [MIT](LICENSE)

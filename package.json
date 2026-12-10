@@ -1,6 +1,6 @@
 {
   "name": "dsh-scribe",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "把会话与文档蒸馏成可交付 OKF 知识包的 DeepSeek Harness 插件：逐字引文、确定性落盘、侧边栏里按类型/主题钻取",
@@ -13,7 +13,7 @@
     "knowledge-graph",
     "llm"
   ],
-  "homepage": "https://lime634.github.io/dsh-scribe/demo/",
+  "homepage": "https://github.com/Lime634/dsh-scribe#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lime634/dsh-scribe.git"
@@ -39,16 +39,14 @@
     "src",
     "skills",
     "tools",
-    "evals",
     "viewer",
     "locale/*.json",
-    "docs",
+    "evals/retrieval-cases.json",
     "icon.svg",
-    "examples",
-    "PAPERS.md"
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "dsh": {
     "bundle": {

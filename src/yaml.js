@@ -138,7 +138,9 @@ function parseSequence(lines, start, indent) {
       const itemIndent = indent + 2
       const sub = [{ indent: itemIndent, text: rest, line: lines[i].line }]
       i++
-      while (i < lines.length && lines[i].indent === itemIndent && !lines[i].text.startsWith('- ')) {
+      // 这一项后面可能还跟着更深缩进的子块（例如 implements: 下面再挂一层序列），
+      // 一律收进来交给 parseMapping 递归，遇到同级或更浅的缩进才收手。
+      while (i < lines.length && lines[i].indent > indent) {
         sub.push(lines[i])
         i++
       }

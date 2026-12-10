@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Knowledge (dsh-scribe)",
-    "description": "Distils conversations and documents into deliverable OKF knowledge packs: every concept keeps a verbatim quote and an openable source, concepts are never rewritten, and recall is an explicit action. The side panel searches, audits, and reports retrieval quality.",
-    "detail": "docs/DETAIL.md"
+    "description": "Distils conversations and documents into deliverable OKF knowledge packs, and grows blueprints and project plans from same-family cases: every concept keeps a verbatim quote and an openable source, cases and blueprints need human confirmation, and recall is an explicit action. The side panel searches, audits, confirms, and advances projects.",
+    "detail": "README.md"
   }
 }

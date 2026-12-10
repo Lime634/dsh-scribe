@@ -18,14 +18,74 @@ header .sp { flex: 1; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sb-sp-2); margin-bottom: var(--sb-gap); }
 .cards { display: flex; gap: var(--sb-sp-2); flex-wrap: wrap; }
+.pack { display: flex; flex-direction: column; gap: 6px; min-width: 240px; }
 .card {
-  display: flex; gap: var(--sb-sp-2); align-items: center; padding: 9px 11px; min-width: 240px;
+  display: flex; gap: var(--sb-sp-2); align-items: center; padding: 9px 11px; width: 100%;
   border: 1px solid var(--sb-border-soft); border-radius: var(--sb-radius); background: var(--sb-surface-2);
   cursor: pointer; font: inherit; color: inherit; text-align: left;
 }
 .card:hover { border-color: var(--sb-border); }
+.pack-detail { border-left: 2px solid var(--sb-border-soft); padding: 2px 0 2px 10px; }
+.bp { display: flex; align-items: baseline; gap: 8px; font-size: var(--sb-fs-meta); color: var(--sb-text-2); padding: 2px 0; }
+.bp .n { margin-left: auto; color: var(--sb-muted); font-variant-numeric: tabular-nums; }
 .card-title { font-size: var(--sb-fs-body); color: var(--sb-text-2); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-sub { color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+
+/* 项目：阶段用点位表示先后与状态，文字给出当前闸门与缺口 */
+.proj { border-top: 1px dashed var(--sb-border-soft); padding: 8px 0; }
+.proj:first-child { border-top: 0; padding-top: 0; }
+.proj-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.proj-name { font-weight: 600; color: var(--sb-text); font-size: var(--sb-fs-body); }
+.proj-now { margin-left: auto; color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+.proj-stages { display: flex; gap: 5px; align-items: center; margin: 6px 0 4px; }
+.stage-legend { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; white-space: nowrap; }
+.stage-legend .proj-dot { width: 7px; height: 7px; display: inline-block; }
+.proj-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--sb-border); background: transparent; }
+.proj-dot.pass { background: var(--sb-ok); border-color: var(--sb-ok); }
+.proj-dot.blocked { border-color: var(--sb-warn); background: transparent; }
+.proj-dot.fail { background: var(--sb-danger); border-color: var(--sb-danger); }
+.proj-need { font-size: var(--sb-fs-meta); color: var(--sb-text-2); display: flex; flex-direction: column; gap: 2px; }
+.proj-miss { color: var(--sb-muted); }
+.proj-acts { display: flex; gap: 6px; margin-top: 7px; }
+.sb-btn { font: inherit; font-size: var(--sb-fs-meta); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--sb-border); background: var(--sb-surface); color: var(--sb-text-2); cursor: pointer; }
+.sb-btn:hover { border-color: var(--sb-muted); }
+.sb-btn[disabled] { opacity: .55; cursor: default; }
+.sb-btn, details summary { min-height: var(--sb-target); }
+
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl li { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--sb-border-soft); font-size: var(--sb-fs-meta); color: var(--sb-text-2); }
+.tl li:last-child { border-bottom: 0; }
+.tl .t { color: var(--sb-muted); font-variant-numeric: tabular-nums; min-width: 58px; flex: none; }
+.tl .k { color: var(--sb-muted); min-width: 48px; flex: none; }
+.tl .d { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.run + .run { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--sb-border-soft); }
+.run-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.run-name { font-size: var(--sb-fs-body); color: var(--sb-text-2); font-weight: 600; }
+.run-flow { color: var(--sb-muted); font-size: var(--sb-fs-meta); margin: 4px 0 8px; }
+.run-table { width: 100%; border-collapse: collapse; font-size: var(--sb-fs-meta); }
+.run-table th { text-align: left; color: var(--sb-muted); font-weight: 500; border-bottom: 1px solid var(--sb-border-soft); padding: 4px 6px; }
+.run-table td { border-bottom: 1px dashed var(--sb-border-soft); padding: 5px 6px; color: var(--sb-text-2); vertical-align: top; }
+.run-table td.num { color: var(--sb-muted); font-variant-numeric: tabular-nums; width: 26px; }
+.run-table code { font-size: 11.5px; color: var(--sb-text-2); }
+.badge { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 18px; }
+.badge.unknown { background: var(--sb-soft); color: var(--sb-muted); }
+.badge.pass { background: var(--sb-ok-soft); color: var(--sb-ok); }
+.badge.fail { background: var(--sb-danger-soft); color: var(--sb-danger); }
+.badge.blocked { background: var(--sb-warn-soft); color: var(--sb-warn); }
+
+.strip-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--sb-border-soft); }
+.strip-row:last-child { border-bottom: 0; }
+.strip-name { min-width: 0; flex: 0 1 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sb-text-2); font-size: var(--sb-fs-body); }
+.strip-meta { color: var(--sb-muted); font-size: var(--sb-fs-meta); white-space: nowrap; }
+/* 每槽一行：分数用长度编码（条形），数字放右边；颜色只标"缺"，不承担精确比较 */
+.slotbars { display: flex; flex-direction: column; gap: 3px; margin: 7px 0 2px; }
+.slotbar { display: flex; align-items: center; gap: 8px; font-size: var(--sb-fs-meta); color: var(--sb-text-2); }
+.slotbar .id { width: 160px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sb-muted); }
+.slotbar .track { flex: 1; height: 6px; background: var(--sb-surface-2); border-radius: 3px; overflow: hidden; }
+.slotbar .track > i { display: block; height: 100%; border-radius: 3px; }
+.slotbar .n { width: 44px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.slotbar .n.miss { color: var(--sb-danger); }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .list li {
@@ -37,6 +97,30 @@ header .sp { flex: 1; }
 .list .n { color: var(--sb-muted); font-size: var(--sb-fs-meta); min-width: 18px; }
 .list .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* 焦点必须可见：链接/按钮/summary 走同一条令牌环 */
+:where(a[href], button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--sb-ring);
+  outline-offset: 2px;
+  border-radius: var(--sb-radius-sm);
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* 分区标题右侧的计数/说明：和标题拉开层级，别抢标题的位置 */
+.hint { margin-left: 6px; font-weight: 400; letter-spacing: 0; color: var(--sb-muted); font-size: var(--sb-fs-meta); }
+
+/* 分区导航：粘在顶部，当前区用 aria-current + 底线标出来；窄屏可横向滚 */
+.secnav { position: sticky; top: 0; z-index: 5; display: flex; gap: 2px; overflow-x: auto;
+  margin: 0 0 var(--sb-gap); padding: 5px 0 4px; background: var(--sb-bg);
+  border-bottom: 1px solid var(--sb-border-soft); }
+.secnav a { display: inline-flex; align-items: center; min-height: 28px; padding: 0 9px;
+  border-radius: var(--sb-radius-sm); font-size: var(--sb-fs-meta); color: var(--sb-muted); white-space: nowrap; }
+.secnav a:hover { background: var(--sb-surface-2); color: var(--sb-text); }
+.secnav a[aria-current="location"] { color: var(--sb-text); font-weight: 600; background: var(--sb-surface-2);
+  box-shadow: inset 0 -2px 0 var(--sb-link); }
+section { scroll-margin-top: 46px; }
+.kpi-sec { margin-bottom: var(--sb-gap); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
 details { margin-top: var(--sb-sp-3); }
 summary { cursor: pointer; color: var(--sb-muted); font-size: var(--sb-fs-meta); }
 .detail { margin-top: 7px; color: var(--sb-muted); font-size: var(--sb-fs-meta); line-height: 1.9; }
@@ -47,6 +131,10 @@ body[data-embed="1"] .chrome { display: none; }
 </style>
 </head>
 <body>
+<script>
+  if (!document.body.dataset.theme && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.body.dataset.theme = 'dark';
+</script>
+<a class="sb-sr" id="skip-main" href="#kpis">跳到内容</a>
 <div class="wrap">
   <header class="chrome">
     <h1 class="sb-title">知识库</h1>
@@ -57,19 +145,54 @@ body[data-embed="1"] .chrome { display: none; }
     <button class="sb-btn" onclick="location.reload()">刷新</button>
   </header>
 
-  <div class="kpis" id="kpis"></div>
+  <nav class="secnav" aria-label="页面分区">
+    <a href="#kpis" aria-current="location">概览</a>
+    <a href="#proj-card">项目</a>
+    <a href="#packs-card">库构成</a>
+    <a href="#artifacts-card">会话</a>
+    <a href="#activity-card">活动</a>
+  </nav>
 
-  <section class="sb-card" style="margin-bottom:12px">
+  <section id="kpis" class="kpi-sec" tabindex="-1">
+    <h2 class="sb-sect" style="margin-top:0">概览 <span class="hint" id="kpi-hint"></span></h2>
+    <div class="kpis" id="kpi-grid"></div>
+  </section>
+
+  <section class="sb-card" id="proj-card" style="margin-bottom:12px">
+    <h2 class="sb-sect" style="margin-top:0">项目 <span class="hint" id="proj-hint"></span>
+      <span class="hint stage-legend" aria-label="阶段状态图例">
+        <span class="proj-dot pass" aria-hidden="true"></span> 通过
+        <span class="proj-dot" aria-hidden="true"></span> 待过
+        <span class="proj-dot blocked" aria-hidden="true"></span> 卡住
+      </span>
+    </h2>
+    <div id="proj-list"><p class="sb-muted" style="margin:6px 0 0" role="status">读项目…</p></div>
+    <p class="sb-muted" style="margin:8px 0 0">
+      新建与推进在右侧「知识库」面板里：选库、选蓝图、按下一步。这一页是只读快照——
+      它带沙箱策略，按钮在这里点不动，所以不放按钮。
+    </p>
+  </section>
+
+  <section class="sb-card" id="packs-card" style="margin-bottom:12px">
+    <h2 class="sb-sect" style="margin-top:0">库构成 <span class="hint" id="packs-hint"></span></h2>
+    <div class="cards" id="packs"></div>
+  </section>
+
+  <section class="sb-card" id="artifacts-card" style="margin-bottom:12px">
     <h2 class="sb-sect" style="margin-top:0">本会话的成果 <span class="hint" id="artifacts-hint"></span></h2>
     <ol class="list" id="artifacts"></ol>
   </section>
 
-  <section class="sb-card" style="margin-bottom:12px">
-    <h2 class="sb-sect" style="margin-top:0">库构成 <span class="hint" id="disabled-hint"></span></h2>
-    <div class="cards" id="packs"></div>
+  <section class="sb-card" id="tl-card" style="margin-bottom:12px;display:none">
+    <h2 class="sb-sect" style="margin-top:0">本会话时间线 <span class="hint" id="tl-hint"></span></h2>
+    <ol class="tl" id="timeline"></ol>
+    <p class="sb-muted" style="margin:8px 0 0">
+      按发生顺序。它记的是"知识<strong>参与过</strong>"（注入、翻库、读条目、蒸馏），不是"因此改变了结论"。
+    </p>
   </section>
 
-  <section class="sb-card">
+  <section class="sb-card" id="activity-card">
+    <h2 class="sb-sect" style="margin-top:0">活动 <span class="hint" id="activity-hint"></span></h2>
     <details id="activity">
       <summary id="activity-summary">活动明细</summary>
       <div class="detail" id="activity-body"></div>

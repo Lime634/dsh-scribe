@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { initBundle, applyOps } from './apply.js'
 import { loadBundle, writeAtomic } from './bundle.js'
 import { localRoot } from './journal.js'
@@ -254,6 +255,67 @@ function writeEvidence(root, evidence) {
   writeAtomic(p, JSON.stringify(evidence, null, 2) + '\n')
 }
 
+// 能直接读成文本的二进制格式：docx / pptx 是 zip+XML，pdf 走 pdftotext
+export const BINARY_EXT = new Set(['.pdf', '.docx', '.pptx'])
+
+const XML_TEXT = (xml) =>
+  String(xml)
+    // 段落/换行：Office 的正文按段落才读得懂
+    .replace(/<w:p\b[^>]*>/g, '\n')
+    .replace(/<\/w:p>/g, '\n')
+    .replace(/<a:p\b[^>]*>/g, '\n')
+    .replace(/<w:tab\/?>/g, '\t')
+    .replace(/<w:br\/?>/g, '\n')
+    // 属性里的文字不算正文
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+function unzipEntry(file, entry) {
+  const r = spawnSync('unzip', ['-p', file, entry], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
+  if (r.status !== 0) throw new Error(`解不开 ${path.basename(file)}（${entry}）：${String(r.stderr ?? '').trim() || 'unzip 失败'}`)
+  return r.stdout.toString('utf8')
+}
+
+function unzipList(file) {
+  const r = spawnSync('unzip', ['-Z1', file], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+  if (r.status !== 0) throw new Error(`读不出 ${path.basename(file)} 的目录：${String(r.stderr ?? '').trim() || 'unzip 失败'}`)
+  return String(r.stdout ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
+}
+
+// 纯函数：文件 + 扩展名 → 正文。converters 可注入，测试就不必造真 PDF。
+export function convertToText(file, ext, converters = {}) {
+  const kind = ext.toLowerCase()
+  if (kind === '.pdf') {
+    if (converters.pdf) return converters.pdf(file)
+    const r = spawnSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    if (r.error?.code === 'ENOENT') {
+      throw new Error('本机没有 pdftotext：装 poppler-utils，或先把 PDF 转成 md/txt 再抽')
+    }
+    if (r.status !== 0) throw new Error(`PDF 转文本失败：${String(r.stderr ?? '').trim() || `退出码 ${r.status}`}`)
+    return String(r.stdout ?? '')
+  }
+  if (kind === '.docx') {
+    if (converters.docx) return converters.docx(file)
+    return XML_TEXT(unzipEntry(file, 'word/document.xml'))
+  }
+  if (kind === '.pptx') {
+    if (converters.pptx) return converters.pptx(file)
+    const slides = unzipList(file)
+      .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+      .sort((a, b) => Number(a.match(/(\d+)/)[1]) - Number(b.match(/(\d+)/)[1]))
+    if (!slides.length) throw new Error('这个 pptx 里没有幻灯片正文')
+    return slides.map((n, i) => `## 第 ${i + 1} 页\n\n${XML_TEXT(unzipEntry(file, n))}`).join('\n\n')
+  }
+  throw new Error(`不认识的二进制格式：${kind}（支持 .pdf / .docx / .pptx；表格类请另存为 csv/md）`)
+}
+
 async function loadSource(input, { fetchImpl = globalThis.fetch } = {}) {
   const s = String(input ?? '').trim()
   if (!s) throw new Error('没给来源')
@@ -269,7 +331,10 @@ async function loadSource(input, { fetchImpl = globalThis.fetch } = {}) {
   const full = path.resolve(s.replace(/^file:\/\//, ''))
   if (!fs.existsSync(full)) throw new Error(`文件不存在：${full}`)
   if (fs.statSync(full).isDirectory()) throw new Error(`这是一个目录：${full}（文档抽取只收单个文件）`)
-  const text = fs.readFileSync(full, 'utf8')
+  const ext = path.extname(full).toLowerCase()
+  // 二进制文档先转文本：docx/pptx 是 zip + XML，自己解；pdf 交给 pdftotext。
+  // 转换不调模型、不留中间文件——抽进来的必须是原文，不是"模型转述的原文"。
+  const text = BINARY_EXT.has(ext) ? convertToText(full, ext) : fs.readFileSync(full, 'utf8')
   return { text, resource: full, title: path.basename(full, path.extname(full)), file: full }
 }
 

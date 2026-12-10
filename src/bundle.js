@@ -19,6 +19,8 @@ const GROUP_LABEL = {
   facts: '事实',
   notes: '笔记',
   projects: '项目',
+  cases: '案例',
+  blueprints: '蓝图',
 }
 
 function needsQuote(v) {
@@ -62,8 +64,27 @@ function scalar(v) {
   return needsQuote(s) ? `"${s.replace(/"/g, '\\"')}"` : s
 }
 
+// 嵌套必须递归：案例的 parts[].implements 是"数组里套对象"，以前这里只调 scalar，
+// 写出来就是实现件全变成字符串 "[object Object]"——确认一次，件层信息就永久丢了
+// （validateCase 对 implements 只看 Array，丢了也不报错，所以静默损坏）。
+function flow(v) {
+  if (v == null) return 'null'
+  if (Array.isArray(v)) return `[ ${v.map(flow).join(', ')} ]`
+  if (typeof v === 'object') return flowMap(v)
+  return scalar(v)
+}
+
+function flowKey(k) {
+  const s = String(k)
+  return /^[A-Za-z_][\w.-]*$/.test(s) ? s : `"${s.replace(/"/g, '\\"')}"`
+}
+
 function flowMap(obj) {
-  return `{ ${Object.entries(obj).map(([k, v]) => `${k}: ${scalar(v)}`).join(', ')} }`
+  const body = Object.entries(obj)
+    .filter(([, v]) => v != null)
+    .map(([k, v]) => `${flowKey(k)}: ${flow(v)}`)
+    .join(', ')
+  return `{ ${body} }`
 }
 
 export function serializeFrontmatter(meta) {
@@ -72,18 +93,8 @@ export function serializeFrontmatter(meta) {
   for (const key of keys) {
     const v = meta[key]
     if (v == null) continue
-    if (Array.isArray(v)) {
-      if (v.length === 0) continue
-      if (v.every((x) => typeof x === 'object' && x !== null)) {
-        lines.push(`${key}: [ ${v.map(flowMap).join(', ')} ]`)
-      } else {
-        lines.push(`${key}: [ ${v.map(scalar).join(', ')} ]`)
-      }
-    } else if (typeof v === 'object') {
-      lines.push(`${key}: ${flowMap(v)}`)
-    } else {
-      lines.push(`${key}: ${scalar(v)}`)
-    }
+    if (Array.isArray(v) && v.length === 0) continue
+    lines.push(`${key}: ${flow(v)}`)
   }
   return `---\n${lines.join('\n')}\n---\n`
 }

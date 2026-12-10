@@ -34,26 +34,53 @@ window.__ModuleLoader__.load({
     // 所以只把"随宽度收放"的规则集中在这一小段样式表里，其余仍是内联样式。
     const ADAPTIVE_CSS = `
       .scribe-panel{container-type:inline-size}
-      .scribe-type{font-size:10px;color:var(--sb-muted);letter-spacing:.02em}
+      .scribe-type{font-size:var(--sb-fs-meta);color:var(--sb-muted);letter-spacing:.02em}
       .scribe-tag{display:inline}
+      /* 视图层：一层分段导航 + 四个面板。hidden 必须压过 display:flex，否则空状态会一直露出来 */
+      .scribe-panel [hidden]{display:none!important}
+      .scribe-nav{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:2px;margin-top:6px;justify-content:flex-start}
+      .scribe-tab{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+        min-width:0;min-height:28px;padding:4px 6px;border:0;border-radius:var(--sb-radius-sm);
+        background:transparent;color:var(--sb-muted);font:inherit;font-size:var(--sb-fs-body);
+        cursor:pointer;white-space:nowrap}
+      .scribe-tab:hover{background:var(--sb-surface-2);color:var(--sb-text)}
+      .scribe-tab[aria-selected="true"]{background:var(--sb-surface);color:var(--sb-text);font-weight:600;
+        box-shadow:inset 0 -2px 0 var(--sb-link)}
+      .scribe-tab .n{font-size:var(--sb-fs-meta);color:var(--sb-muted);font-variant-numeric:tabular-nums}
+      .scribe-tab[aria-selected="true"] .n{color:var(--sb-text-2)}
+      @container (max-width: 300px){ .scribe-tab .n{display:none} }
       @container (max-width: 330px){
         .scribe-type{display:none}
         .scribe-tag{display:none}
-        .scribe-body{font-size:12px;line-height:1.65}
+        .scribe-body{font-size:var(--sb-fs-meta);line-height:1.65}
       }
       @container (min-width: 440px){
         .scribe-ask{padding:6px 9px;min-height:32px}
-        .scribe-meta{font-size:11.5px}
+        .scribe-meta{font-size:var(--sb-fs-body)}
       }
       @media (prefers-reduced-motion: no-preference){
         .scribe-ask,.scribe-row{transition:background .12s ease}
       }
       /* 焦点必须可见：输入框为了去掉默认样式写了 outline:none，键盘用户靠这一条找位置 */
       .scribe-panel :is(button,a,input,summary,[tabindex]):focus-visible{
-        outline:2px solid var(--sb-accent);
+        outline:2px solid var(--sb-ring);
         outline-offset:2px;
         border-radius:4px;
       }
+      /* 项目动作：宽面板直接排开，窄面板收进「更多」（Carbon OverflowMenu 的做法） */
+      .scribe-more{position:relative;display:inline-block}
+      .scribe-more>summary{list-style:none}
+      .scribe-more>summary::-webkit-details-marker{display:none}
+      .scribe-more>summary::marker{content:''}
+      .scribe-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:136px;display:flex;
+        flex-direction:column;padding:4px;background:var(--sb-surface);border:1px solid var(--sb-border);
+        border-radius:var(--sb-radius-sm);box-shadow:var(--sb-shadow)}
+      .scribe-menu-sep{height:1px;background:var(--sb-border-soft);margin:4px 2px}
+      /* 目标尺寸：面板里的按钮/行不少本来只有 20–22px，补到 24 的最小可点区 */
+      .scribe-panel button,.scribe-panel a,.scribe-panel summary,.scribe-panel [role="button"]{min-height:24px}
+      /* 顶栏粘住：面板要滚很长，标题、库与刷新别跟着滚走 */
+      .scribe-head{position:sticky;top:0;z-index:3;background:var(--sb-bg);padding:4px 0 6px;
+        border-bottom:1px solid var(--sb-border-soft);margin-bottom:-2px}
     `
     // 设计令牌：面板与独立页面共用同一份变量表（/okf/tokens.css 就是 viewer/tokens.css）
     function ensureTokens() {
@@ -110,15 +137,16 @@ window.__ModuleLoader__.load({
         minWidth: 0,
       },
       cardHead: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 },
-      cardTitle: { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--sb-muted)' },
-      cardCount: { marginLeft: 'auto', fontSize: 11, color: 'var(--sb-muted)', fontVariantNumeric: 'tabular-nums' },
-      kpis: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 'var(--sb-sp-2)' },
+      cardTitle: { fontSize: 'var(--sb-fs-sect)', fontWeight: 600, color: 'var(--sb-text)' },
+      cardCount: { marginLeft: 'auto', fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)', fontVariantNumeric: 'tabular-nums' },
+      kpis: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(92px, 1fr))', gap: 'var(--sb-sp-2)' },
       kpi: { background: 'var(--sb-surface)', border: '1px solid var(--sb-border)', borderRadius: 'var(--sb-radius)', padding: '8px 10px' },
-      kpiV: { fontSize: 13.5, fontWeight: 600, lineHeight: 1.3 },
-      kpiK: { fontSize: 10.5, color: 'var(--sb-muted)' },
+      kpiV: { fontSize: 'var(--sb-fs-kpi)', fontWeight: 600, lineHeight: 1.25 },
+      kpiK: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)' },
       head: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 2 },
+      filterRow: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 },
       h1: { fontSize: 'var(--sb-fs-title)', fontWeight: 600, margin: 0, letterSpacing: '.01em' },
-      count: { fontSize: 11, color: 'var(--sb-muted)' },
+      count: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)' },
       // 召回状态做成胶囊放标题行：比单独一行更省纵向空间，也更像"开关"
       pill: {
         marginLeft: 'auto',
@@ -128,19 +156,40 @@ window.__ModuleLoader__.load({
         border: '1px solid var(--sb-border)',
         borderRadius: 999,
         padding: '2px 8px 2px 7px',
-        fontSize: 11,
+        fontSize: 'var(--sb-fs-meta)',
         color: 'var(--sb-text-2)',
         background: 'none',
         font: 'inherit',
         cursor: 'pointer',
       },
+      // 槽行：原生 button 复位成列表行，焦点环由 CSS 统一给
+      slotRow: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        minWidth: 0,
+        width: '100%',
+        boxSizing: 'border-box',
+        padding: '3px 4px 3px 8px',
+        border: 0,
+        borderLeft: '2px solid var(--sb-border-soft)',
+        background: 'none',
+        color: 'inherit',
+        font: 'inherit',
+        textAlign: 'left',
+        cursor: 'pointer',
+        borderRadius: 4,
+      },
+      slotRowOpen: { background: 'var(--sb-surface-2)', borderLeftColor: 'var(--sb-accent)' },
+      // 分数条：长度编码分数（位置/长度比颜色准），宽度只占 34px
+      scoreTrack: { width: 34, height: 3, flex: 'none', background: 'var(--sb-surface-2)', borderRadius: 2, overflow: 'hidden' },
       searchWrap: { position: 'relative' },
       glass: {
         position: 'absolute',
         left: 9,
         top: 6,
         color: 'var(--sb-muted)',
-        fontSize: 13,
+        fontSize: 'var(--sb-fs-sect)',
         pointerEvents: 'none',
       },
       search: {
@@ -153,14 +202,14 @@ window.__ModuleLoader__.load({
         color: 'var(--sb-text)',
         padding: '0 54px 0 26px',
         font: 'inherit',
-        fontSize: 12.5,
+        fontSize: 'var(--sb-fs-body)',
         outline: 'none',
       },
       kbd: {
         position: 'absolute',
         right: 8,
         top: 7,
-        fontSize: 10.5,
+        fontSize: 'var(--sb-fs-meta)',
         color: 'var(--sb-muted)',
         border: '1px solid var(--sb-border)',
         borderRadius: 4,
@@ -173,7 +222,7 @@ window.__ModuleLoader__.load({
         background: 'none',
         color: 'var(--sb-muted)',
         font: 'inherit',
-        fontSize: 11,
+        fontSize: 'var(--sb-fs-meta)',
         padding: '4px 6px',
         borderRadius: "var(--sb-radius-sm)",
         cursor: 'pointer',
@@ -188,11 +237,11 @@ window.__ModuleLoader__.load({
         color: 'var(--sb-text)',
         padding: '0 9px',
         font: 'inherit',
-        fontSize: 12,
+        fontSize: 'var(--sb-fs-body)',
       },
       dim: { color: 'var(--sb-muted)' },
       meta: {
-        fontSize: 11.5,
+        fontSize: 'var(--sb-fs-body)',
         color: 'var(--sb-muted)',
         fontVariantNumeric: 'tabular-nums',
       },
@@ -214,28 +263,28 @@ window.__ModuleLoader__.load({
         color: 'inherit',
       },
       // 来源信号：亮绿 = 本项目实测，灰 = 论文档案。整块面板只有这一处用强调色。
-      sig: (measured) => ({ width: 5, height: 5, borderRadius: '50%', background: measured ? '#3fb27a' : 'var(--sb-muted)', flex: 'none' }),
-      typeTag: { fontSize: 10, color: 'var(--sb-muted)', letterSpacing: '.02em' },
+      sig: (measured) => ({ width: 5, height: 5, borderRadius: '50%', background: measured ? 'var(--sb-ok)' : 'var(--sb-muted)', flex: 'none' }),
+      typeTag: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)', letterSpacing: '.02em' },
       bodyCard: {
         margin: '2px 0 8px 14px',
         padding: '8px 10px',
-        borderLeft: '2px solid #3fb27a',
+        borderLeft: '2px solid var(--sb-ok)',
         background: 'var(--sb-surface)',
         borderRadius: '0 6px 6px 0',
-        fontSize: 12.5,
+        fontSize: 'var(--sb-fs-body)',
         lineHeight: 1.7,
         color: 'var(--sb-text-2)',
         whiteSpace: 'pre-wrap',
         maxHeight: 190,
         overflow: 'auto',
       },
-      src: { marginTop: 6, fontSize: 10.5, color: 'var(--sb-muted)' },
+      src: { marginTop: 6, fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)' },
       relatedChip: {
         border: '1px solid var(--sb-border)',
         background: 'none',
         color: 'var(--sb-text-2)',
         font: 'inherit',
-        fontSize: 11,
+        fontSize: 'var(--sb-fs-meta)',
         padding: '1px 7px',
         borderRadius: 999,
         cursor: 'pointer',
@@ -261,20 +310,20 @@ window.__ModuleLoader__.load({
         background: 'none',
         color: 'var(--sb-text)',
         font: 'inherit',
-        fontSize: 12,
+        fontSize: 'var(--sb-fs-body)',
         padding: 0,
         cursor: 'pointer',
         textAlign: 'left',
       },
       instrGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 },
-      cellK: { fontSize: 10, color: 'var(--sb-muted)', letterSpacing: '.03em' },
-      cellV: { fontSize: 13, lineHeight: '1.4', fontVariantNumeric: 'tabular-nums' },
-      cellU: { fontSize: 10.5, color: 'var(--sb-muted)' },
-      score: { marginTop: 6, fontSize: 11, color: 'var(--sb-muted)' },
+      cellK: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)', letterSpacing: '.03em' },
+      cellV: { fontSize: 'var(--sb-fs-sect)', lineHeight: '1.4', fontVariantNumeric: 'tabular-nums' },
+      cellU: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)' },
+      score: { marginTop: 6, fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)' },
       pre: {
         whiteSpace: 'pre-wrap',
         margin: '4px 0 2px',
-        fontSize: 12.5,
+        fontSize: 'var(--sb-fs-body)',
         lineHeight: '1.7',
         color: 'var(--sb-text-2)',
         background: 'var(--sb-surface-2)',
@@ -283,8 +332,37 @@ window.__ModuleLoader__.load({
         maxHeight: 260,
         overflow: 'auto',
       },
-      err: { color: 'var(--sb-danger)', fontSize: 11, lineHeight: '16px' },
-      dot: (on) => ({ width: 6, height: 6, borderRadius: '50%', background: on ? '#2f9e63' : '#9aa3b2', flex: 'none' }),
+      err: { color: 'var(--sb-danger)', fontSize: 'var(--sb-fs-meta)', lineHeight: '16px' },
+      pick: {
+        fontSize: 'var(--sb-fs-meta)',
+        fontFamily: 'inherit',
+        color: 'var(--sb-text-2)',
+        background: 'var(--sb-surface-2)',
+        border: '1px solid var(--sb-border)',
+        borderRadius: 'var(--sb-radius-sm)',
+        padding: '2px 4px',
+        maxWidth: 132,
+      },
+      // 词面对不上的提示：一行字 + 可借用的词，不做成"错误"（搜索本身没坏）
+      hint: {
+        margin: '6px 2px 2px',
+        padding: '7px 9px',
+        borderRadius: 'var(--sb-radius-sm)',
+        background: 'var(--sb-surface-2)',
+        color: 'var(--sb-text-2)',
+        fontSize: 'var(--sb-fs-body)',
+        lineHeight: '17px',
+      },
+      hintTag: {
+        display: 'inline-block',
+        marginRight: 6,
+        padding: '0 4px',
+        borderRadius: 4,
+        background: 'var(--sb-surface)',
+        color: 'var(--sb-muted)',
+        fontSize: 'var(--sb-fs-meta)',
+      },
+      dot: (on) => ({ width: 6, height: 6, borderRadius: '50%', background: on ? 'var(--sb-ok)' : 'var(--sb-muted)', flex: 'none' }),
       // 召回：一行状态，不是按钮
       recall: {
         display: 'flex',
@@ -296,22 +374,21 @@ window.__ModuleLoader__.load({
         background: 'none',
         color: 'var(--sb-text-2)',
         font: 'inherit',
-        fontSize: 11.5,
+        fontSize: 'var(--sb-fs-body)',
         cursor: 'pointer',
         textAlign: 'left',
       },
-      cost: { marginLeft: 'auto', color: 'var(--sb-muted)', fontSize: 10.5, fontVariantNumeric: 'tabular-nums' },
+      cost: { marginLeft: 'auto', color: 'var(--sb-muted)', fontSize: 'var(--sb-fs-meta)', fontVariantNumeric: 'tabular-nums' },
       // 分区标题：只有字。分组靠间距和一条发丝线，不靠底色条。
       sec: {
         display: 'flex',
         alignItems: 'center',
         gap: 6,
-        padding: 0,
+        padding: '2px 0',
         border: 0,
-        color: 'var(--sb-muted)',
-        fontSize: 11,
+        color: 'var(--sb-text)',
+        fontSize: 'var(--sb-fs-sect)',
         fontWeight: 600,
-        letterSpacing: '.06em',
         cursor: 'pointer',
         background: 'none',
         fontFamily: 'inherit',
@@ -334,7 +411,7 @@ window.__ModuleLoader__.load({
       },
       rowBody: { minWidth: 0, flex: '1 1 auto' },
       rowTitle: {
-        fontSize: 12.5,
+        fontSize: 'var(--sb-fs-body)',
         fontWeight: 500,
         whiteSpace: 'nowrap',
         overflow: 'hidden',
@@ -344,7 +421,7 @@ window.__ModuleLoader__.load({
         gap: 6,
       },
       meta: {
-        fontSize: 10.5,
+        fontSize: 'var(--sb-fs-meta)',
         color: 'var(--sb-muted)',
         whiteSpace: 'nowrap',
         overflow: 'hidden',
@@ -355,7 +432,7 @@ window.__ModuleLoader__.load({
       },
       version: {
         color: 'var(--sb-muted)',
-        fontSize: 10,
+        fontSize: 'var(--sb-fs-meta)',
         fontWeight: 400,
         flex: 'none',
         border: '1px solid var(--sb-border)',
@@ -373,12 +450,12 @@ window.__ModuleLoader__.load({
         flexDirection: 'column',
         gap: 6,
       },
-      desc: { color: 'var(--sb-text-2)', fontSize: 11, lineHeight: 1.5, marginBottom: 2 },
+      desc: { color: 'var(--sb-text-2)', fontSize: 'var(--sb-fs-meta)', lineHeight: 1.5, marginBottom: 2 },
       concept: { display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 },
       conceptTitle: {
         flex: '1 1 auto',
         minWidth: 0,
-        fontSize: 11,
+        fontSize: 'var(--sb-fs-meta)',
         color: 'var(--sb-text-2)',
         whiteSpace: 'nowrap',
         overflow: 'hidden',
@@ -386,17 +463,12 @@ window.__ModuleLoader__.load({
       },
       chip: (tier) => ({
         flex: 'none',
-        fontSize: 9.5,
-        lineHeight: '14px',
+        fontSize: 'var(--sb-fs-meta)',
+        lineHeight: '16px',
         padding: '0 5px',
         borderRadius: 4,
-        color: tier === 'human-reviewed' ? '#a78bfa' : tier === 'machine-confirmed' ? '#60a5fa' : 'var(--sb-muted)',
-        background:
-          tier === 'human-reviewed'
-            ? 'rgba(167,139,250,.12)'
-            : tier === 'machine-confirmed'
-              ? 'rgba(96,165,250,.12)'
-              : 'rgba(255,255,255,.05)',
+        color: `var(--sb-tier-${tier === 'human-reviewed' ? 'human' : tier === 'machine-confirmed' ? 'machine' : 'none'})`,
+        background: `var(--sb-tier-${tier === 'human-reviewed' ? 'human' : tier === 'machine-confirmed' ? 'machine' : 'none'}-soft)`,
       }),
       acts: { display: 'flex', gap: 6, marginTop: 3 },
       act: {
@@ -404,18 +476,20 @@ window.__ModuleLoader__.load({
         background: 'none',
         color: 'var(--sb-text-2)',
         font: 'inherit',
-        fontSize: 11,
+        fontSize: 'var(--sb-fs-meta)',
         height: 24,
         padding: '0 9px',
         borderRadius: "var(--sb-radius-sm)",
         cursor: 'pointer',
         whiteSpace: 'nowrap',
       },
-      actPrimary: { color: 'var(--sb-accent)', borderColor: 'var(--sb-accent)' },
-      empty: { color: 'var(--sb-muted)', fontSize: 11, padding: '4px 2px 2px' },
+      actPrimary: { color: 'var(--sb-link)', borderColor: 'var(--sb-link)' },
+      // 「更多」菜单项：撑满、左对齐、去掉边框，和按钮同高
+      menuItem: { display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'none', padding: '0 8px', height: 28, lineHeight: '28px' },
+      empty: { color: 'var(--sb-muted)', fontSize: 'var(--sb-fs-meta)', padding: '4px 2px 2px' },
       mono: {
         fontFamily: 'ui-monospace, monospace',
-        fontSize: 10,
+        fontSize: 'var(--sb-fs-meta)',
         opacity: 0.55,
         whiteSpace: 'nowrap',
         overflow: 'hidden',
@@ -423,7 +497,7 @@ window.__ModuleLoader__.load({
       },
       foot: { marginTop: 18 },
       notice: {
-        fontSize: 11,
+        fontSize: 'var(--sb-fs-meta)',
         padding: '7px 9px',
         borderRadius: "var(--sb-radius-sm)",
         background: 'var(--sb-surface)',
@@ -438,20 +512,30 @@ window.__ModuleLoader__.load({
       noticeText: { flex: '1 1 auto', minWidth: 0, whiteSpace: 'pre-wrap' },
       hit: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: "var(--sb-radius-sm)", minWidth: 0 },
       hitBody: { minWidth: 0, flex: '1 1 auto' },
-      hitTitle: { fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-      hitDesc: { fontSize: 10.5, color: 'var(--sb-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-      label: { fontSize: 10, fontWeight: 600, letterSpacing: '.06em', color: 'var(--sb-muted)', marginTop: 10 },
+      hitTitle: { fontSize: 'var(--sb-fs-body)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      hitDesc: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      label: { fontSize: 'var(--sb-fs-meta)', fontWeight: 600, letterSpacing: '.06em', color: 'var(--sb-muted)', marginTop: 10 },
     }
 
     const TIER = {
-      'human-reviewed': { label: '人确认', color: '#6d28d9' },
-      'machine-confirmed': { label: '机器确认', color: '#1d4ed8' },
-      unverified: { label: '未核实', color: '#64748b' },
+      'human-reviewed': { label: '人确认', color: 'var(--sb-tier-human)' },
+      'machine-confirmed': { label: '机器确认', color: 'var(--sb-tier-machine)' },
+      unverified: { label: '未核实', color: 'var(--sb-tier-none)' },
     }
+
+    // 当前库：面板里切一次，之后所有请求自动带上 `?library=`。
+    // 放在模块级而不是层层传参：十几个接口都要它，传参会漏。
+    let ACTIVE_LIB = ''
+    try {
+      ACTIVE_LIB = String(JSON.parse(window.localStorage.getItem('scribe:library') || '""') || '')
+    } catch {
+      ACTIVE_LIB = ''
+    }
+    const libParam = (path) => (ACTIVE_LIB ? path + (path.includes('?') ? '&' : '?') + 'library=' + encodeURIComponent(ACTIVE_LIB) : path)
 
     // 数据通道：读走 GET，写也走 GET 但必须带 x-scribe 头（跨站请求设不了自定义头）。
     const getJson = async (path) => {
-      const r = await fetch(path, { headers: { 'x-scribe': '1' }, cache: 'no-store' })
+      const r = await fetch(libParam(path), { headers: { 'x-scribe': '1' }, cache: 'no-store' })
       let body = null
       try {
         body = await r.json()
@@ -460,6 +544,23 @@ window.__ModuleLoader__.load({
       }
       if (!r.ok || !body || body.ok === false) throw new Error((body && body.text) || `HTTP ${r.status}`)
       return body
+    }
+
+    const postJson = async (path, body) => {
+      const r = await fetch(libParam(path), {
+        method: 'POST',
+        headers: { 'x-scribe': '1', 'content-type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify(body),
+      })
+      let data = null
+      try {
+        data = await r.json()
+      } catch {
+        data = null
+      }
+      if (!r.ok || !data || data.ok === false) throw new Error((data && data.text) || `HTTP ${r.status}`)
+      return data
     }
 
     const makeApi = (sessionId) => ({
@@ -471,7 +572,7 @@ window.__ModuleLoader__.load({
       // 面板自己的三个动作：翻库、体检（lint+来源分布）、检索质量。都不经过命令总线。
       // 带 session：影响记录要能回答"本会话翻了几次库"
       ask: (q, top = 20) => getJson(`/okf/lib/ask?q=${encodeURIComponent(q)}&top=${top}&session=${encodeURIComponent(sessionId)}`),
-      concept: (key) => getJson(`/okf/lib/concept?key=${encodeURIComponent(key)}`),
+      concept: (key) => getJson(`/okf/lib/concept?key=${encodeURIComponent(key)}&session=${encodeURIComponent(sessionId)}`),
       check: () => getJson(`/okf/lib/check`),
       distillPreview: () => getJson(`/okf/lib/distill-preview?session=${encodeURIComponent(sessionId)}`),
       distill: (max) => getJson(`/okf/lib/distill?session=${encodeURIComponent(sessionId)}${max ? `&max=${max}` : ''}`),
@@ -481,6 +582,33 @@ window.__ModuleLoader__.load({
       evalRetrieval: (baseline) => getJson(`/okf/lib/eval${baseline ? '?baseline=1' : ''}`),
       // 会话视图的「知识库」标签页用：库构成 + 影响记录
       dashboard: () => getJson('/okf/lib/dashboard'),
+      // 项目：用户只选、只按，不打命令（命令归 agent 与开发者：project.mjs）
+      projects: () => getJson('/okf/lib/project?action=list'),
+      projectOptions: () => getJson('/okf/lib/project?action=options'),
+      projectRun: (slug) => getJson(`/okf/lib/project?action=run&slug=${encodeURIComponent(slug)}`),
+      projectNew: (params) => getJson(`/okf/lib/project?action=new&${params}`),
+      projectDelete: (slug) => getJson(`/okf/lib/project?action=delete&slug=${encodeURIComponent(slug)}`),
+      openRun: (slug) => getJson(`/okf/lib/act?op2=open&which=run&slug=${encodeURIComponent(slug)}`),
+      confirm: (kind, slug, file, all = false) =>
+        getJson(
+          `/okf/lib/confirm?kind=${kind}&slug=${encodeURIComponent(slug)}&file=${encodeURIComponent(file)}${all ? '&all=1' : ''}`,
+        ),
+      // 产物预览：策划书 / 报告 / 验收，白名单四个文件
+      artifact: (project, file) =>
+        getJson(`/okf/lib/artifact?project=${encodeURIComponent(project)}&file=${encodeURIComponent(file)}`),
+      // 导出交付件：先让服务端写盘，再开下载地址（二进制不塞 JSON）
+      exportOffice: (project) => getJson(`/okf/lib/export?project=${encodeURIComponent(project)}`),
+      // 巡检：只回"跟上次比变了什么"，没变化就是空数组
+      watch: () => getJson('/okf/lib/watch'),
+      officeUrl: (project, file) => libParam(`/okf/lib/artifact?project=${encodeURIComponent(project)}&file=${encodeURIComponent(file)}`),
+      // 报告填写：闭环最后一格，人在面板里按槽填数值与出处
+      report: (slug) => getJson(`/okf/lib/report?project=${encodeURIComponent(slug)}`),
+      saveReport: (slug, slots) => postJson(`/okf/lib/report?project=${encodeURIComponent(slug)}`, { slots }),
+      // AI 签字：先跑对账，对账过了才允许签（证据落盘，带内容哈希）
+      aiSign: (kind, slug, file, all = false) =>
+        getJson(
+          `/okf/lib/confirm?ai=1&kind=${kind}&slug=${encodeURIComponent(slug)}&file=${encodeURIComponent(file)}${all ? '&all=1' : ''}`,
+        ),
     })
 
     function useLibrary(api) {
@@ -532,7 +660,7 @@ window.__ModuleLoader__.load({
     }
 
     // 一行：名字 +（条数 · 信任层）+ 版本。展开才取概念清单并给动作。
-    function PackRow({ row, api, expanded, onExpand, actions, enabled }) {
+    function PackRow({ row, api, expanded, onExpand, actions, enabled, onConfirm, onAiSign }) {
       const [detail, setDetail] = React.useState(null)
       React.useEffect(() => {
         if (!expanded) return undefined
@@ -551,9 +679,31 @@ window.__ModuleLoader__.load({
       const tierText = Object.entries(row.tiers || {})
         .filter(([, n]) => n > 0)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 2)
+        .slice(0, 1)
         .map(([k]) => TIER[k]?.label ?? k)
         .join(' · ')
+
+      const [openCase, setOpenCase] = React.useState(null)
+      const toggleCase = async (c) => {
+        if (openCase?.file === c.file) return setOpenCase(null)
+        setOpenCase({ file: c.file, body: '读取中…' })
+        try {
+          const r = await api.concept(`${row.slug}/${c.file}`)
+          setOpenCase({ file: c.file, body: String(r.body || '（正文为空）') })
+        } catch (e) {
+          setOpenCase({ file: c.file, body: String((e && e.message) || e) })
+        }
+      }
+
+      const refreshDetail = () => api.show(row.slug).then(setDetail, () => {})
+      const doConfirm = async (kind, file, all = false) => {
+        const ok = await onConfirm?.(kind, file, all)
+        if (ok) refreshDetail()
+      }
+      const doAiSign = async (kind, file, all = false) => {
+        const ok = await onAiSign?.(kind, file, all)
+        if (ok) refreshDetail()
+      }
 
       return h(
         'div',
@@ -576,7 +726,6 @@ window.__ModuleLoader__.load({
             h('div', { style: S.rowTitle }, h('span', { style: { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } }, row.title || row.slug)),
             h('div', { style: S.meta }, [`${row.concepts} 概念`, tierText].filter(Boolean).join(' · ')),
           ),
-          row.version ? h('span', { style: S.version }, row.version) : null,
         ),
         expanded
           ? h(
@@ -584,18 +733,143 @@ window.__ModuleLoader__.load({
               { style: S.detail },
               row.description ? h('div', { style: S.desc }, row.description) : null,
               h('div', { style: S.mono }, detail?.dir ?? '…'),
-              (detail === null ? [] : (detail.concepts ?? []).slice(0, 8)).map((c) =>
-                h(
-                  'div',
-                  { key: c.id, style: S.concept },
-                  h('span', { style: S.conceptTitle, title: c.id }, c.title),
-                  h('span', { style: S.chip(c.tier) }, TIER[c.tier]?.label ?? c.tier),
-                ),
-              ),
-              detail === null ? h('div', { style: S.empty }, '读概念清单…') : null,
-              detail && (detail.concepts ?? []).length > 8
-                ? h('div', { style: S.empty }, `还有 ${detail.concepts.length - 8} 条`)
+              // 展开不再倒概念清单：先交代"这个库下有哪些骨架"，再给构成数字。
+              detail && (detail.blueprints ?? []).length
+                ? h(
+                    'div',
+                    { style: { marginTop: 6 } },
+                    h('div', { style: { ...S.label, marginTop: 0 } }, '蓝图'),
+                    detail.blueprints.map((b) =>
+                      h(
+                        'div',
+                        { key: b.family, style: { display: 'flex', gap: 8, alignItems: 'baseline', padding: '2px 0' }, title: b.path },
+                        h('span', { style: { fontSize: 'var(--sb-fs-body)', color: 'var(--sb-text-2)' } }, b.title),
+                        b.status === 'stable' || b.status === 'confirmed'
+                          ? h('span', { style: { ...S.count, flex: 'none' } }, '已确认')
+                          : h('span', { style: { ...S.count, flex: 'none', color: 'var(--sb-text-2)' } }, '待确认'),
+                        (b.collides ?? []).length
+                          ? h(
+                              'span',
+                              { style: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-text-2)' }, title: `族名 ${b.family} 在 ${b.collides.join('、')} 里也有` },
+                              `⚠ 与 ${b.collides.join('、')} 同名`,
+                            )
+                          : null,
+                        h('span', { style: { ...S.count, marginLeft: 'auto', flex: 'none' } }, `${b.slots.length} 槽 · ${b.impl ? `${b.impl} 件` : '没落实现'}${b.gaps.length ? ` · ${b.gaps.length} 缺` : ''}`),
+                        b.status === 'stable' || b.status === 'confirmed'
+                          ? null
+                          : h(
+                              'span',
+                              { style: { display: 'flex', gap: 4, flex: 'none' } },
+                              h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  style: { ...S.act, flex: 'none' },
+                                  title: '先对账（每槽有件、验收式可算、每槽有案例支撑），过了才签',
+                                  onClick: (e) => {
+                                    e.stopPropagation()
+                                    doAiSign('blueprint', b.rel, true)
+                                  },
+                                },
+                                'AI 签',
+                              ),
+                              h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  style: { ...S.act, flex: 'none' },
+                                  title: '人签：确认每个槽的不变量与验收；确认后 blueprint 才算可施工',
+                                  onClick: (e) => {
+                                    e.stopPropagation()
+                                    doConfirm('blueprint', b.rel, true)
+                                  },
+                                },
+                                '确认',
+                              ),
+                            ),
+                      ),
+                    ),
+                  )
                 : null,
+              detail && (detail.cases ?? []).length
+                ? h(
+                    'div',
+                    { style: { marginTop: 8 } },
+                    h('div', { style: { ...S.label, marginTop: 0 } }, `案例 · ${detail.cases.length}`),
+                    detail.cases.map((c) =>
+                      h(
+                        'div',
+                        { key: c.file, style: { padding: '2px 0' } },
+                        h(
+                          'div',
+                          { style: { display: 'flex', gap: 4, alignItems: 'center' } },
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              style: { ...S.slotRow, flex: '1 1 auto', borderLeftColor: openCase?.file === c.file ? 'var(--sb-accent)' : 'var(--sb-border-soft)' },
+                              title: c.file,
+                              'aria-expanded': openCase?.file === c.file,
+                              onClick: () => toggleCase(c),
+                            },
+                            h('span', { style: { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, c.title),
+                            c.status === 'stable' || c.status === 'confirmed'
+                              ? h('span', { style: { ...S.count, flex: 'none' } }, '已确认')
+                              : c.status === 'broken'
+                                ? h('span', { style: { ...S.count, flex: 'none' } }, '读不出')
+                                : h('span', { style: { ...S.count, flex: 'none' } }, '待确认'),
+                          ),
+                          c.status === 'stable' || c.status === 'confirmed' || c.status === 'broken'
+                            ? null
+                            : h(
+                                'span',
+                                { style: { display: 'flex', gap: 4, flex: 'none' } },
+                                h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    style: { ...S.act, flex: 'none' },
+                                    title: '先对账（数字有出处、验收式可算、失败点是真的），过了才签 ai:scribe',
+                                    onClick: (e) => {
+                                      e.stopPropagation()
+                                      doAiSign('case', c.file)
+                                    },
+                                  },
+                                  'AI 签',
+                                ),
+                                h(
+                                  'button',
+                                  {
+                                    type: 'button',
+                                    style: { ...S.act, flex: 'none' },
+                                    title: '人签：确认前先核对：数字能在原文找到、失败点是真的',
+                                    onClick: (e) => {
+                                      e.stopPropagation()
+                                      doConfirm('case', c.file)
+                                    },
+                                  },
+                                  '确认',
+                                ),
+                              ),
+                        ),
+                        openCase?.file === c.file
+                          ? h('div', { style: { ...S.bodyCard, margin: '4px 0 4px 8px' } }, openCase.body)
+                          : null,
+                      ),
+                    ),
+                  )
+                : null,
+              detail && !(detail.blueprints ?? []).length
+                ? h('div', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 6 } }, '这个库下还没有蓝图')
+                : null,
+              detail === null
+                ? h('div', { style: S.empty }, '读库…')
+                : (() => {
+                    const counts = new Map()
+                    for (const c of detail.concepts ?? []) counts.set(c.type, (counts.get(c.type) ?? 0) + 1)
+                    const line = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n}`).join(' · ')
+                    return h('div', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 6 } }, `构成：${line || '—'}`)
+                  })(),
               h('div', { style: S.acts }, actions),
             )
           : null,
@@ -639,6 +913,10 @@ window.__ModuleLoader__.load({
       const [total, setTotal] = React.useState(0)
       const [busy, setBusy] = React.useState(false)
       const [err, setErr] = React.useState(null)
+      // 服务端算出来的"这一问和库里的说法对不上"，直接在结果上方给一行
+      const [hint, setHint] = React.useState(null)
+      // 语义层有没有生效：装了可选依赖才有，没装就还是词面（不提示成错误）
+      const [dense, setDense] = React.useState(null)
       const [open, setOpen] = React.useState(null)
       const inputRef = React.useRef(null)
 
@@ -651,6 +929,8 @@ window.__ModuleLoader__.load({
           const r = await api.ask(query, 20)
           setRows(r.rows ?? [])
           setTotal(r.total ?? 0)
+          setHint(r.hint ?? null)
+          setDense(r.dense ?? null)
           setOpen(null)
         } catch (e) {
           setErr(String((e && e.message) || e))
@@ -708,12 +988,31 @@ window.__ModuleLoader__.load({
               if (e.key === 'Escape') {
                 setQ('')
                 setRows(null)
+                setHint(null)
               }
             },
           }),
-          rows && rows.length ? h('span', { style: { ...S.kbd, right: 8 } }, `${rows.length}/${total}`) : h('span', { style: S.kbd }, '回车'),
+          rows && rows.length
+            ? h(
+                'span',
+                { style: { ...S.kbd, right: 8 } },
+                dense ? '语义 ' : '',
+                `${rows.length}/${total}`,
+              )
+            : h('span', { style: S.kbd }, '回车'),
         ),
         err ? h('div', { style: S.err }, err) : null,
+        hint
+          ? h(
+              'div',
+              { style: S.hint },
+              h('span', { style: S.hintTag }, '对不上'),
+              hint.text,
+              hint.oovCount
+                ? h('div', { style: { marginTop: 4, color: 'var(--sb-muted)' } }, `库里没有：${hint.oov.join('、')}${hint.oovCount > hint.oov.length ? ' …' : ''}`)
+                : null,
+            )
+          : null,
         rows === null
           ? null
           : rows.length === 0
@@ -966,7 +1265,7 @@ window.__ModuleLoader__.load({
               ),
               h(
                 'div',
-                { style: { fontSize: 12.5, lineHeight: '17px' } },
+                { style: { fontSize: 'var(--sb-fs-body)', lineHeight: '17px' } },
                 preview.segments === 0
                   ? '没有新消息了。'
                   : `${preview.segments} 段 · 约 ${tk(preview.estTokens)} token（每段约 ${tk(preview.perCall)}）`,
@@ -1134,7 +1433,7 @@ window.__ModuleLoader__.load({
                       'div',
                       { style: S.instrGrid },
                       cell('错误', h('span', { style: { color: check.fail ? 'var(--sb-danger)' : 'inherit' } }, check.fail)),
-                      cell('警告', h('span', { style: { color: check.warn ? '#d9a03f' : 'inherit' } }, check.warn)),
+                      cell('警告', h('span', { style: { color: check.warn ? 'var(--sb-warn)' : 'inherit' } }, check.warn)),
                       cell('实测占比', check.prior.unlikely, `/${check.concepts}`),
                     ),
                     check.fail
@@ -1198,6 +1497,565 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // 项目：一条从"命名"到"可施工"的路。用户在这里选库、选蓝图、按下一步；
+    // 停在哪、缺什么，用文字写出来（不让人去读日志）。
+    const STAGE_LABEL = { cases: '案例', blueprint: '蓝图', fill: '找填料', plan: '出策划', report: '填结果', check: '验收', done: '完成' }
+    const dot = (status) => ({
+      width: 8,
+      height: 8,
+      borderRadius: '50%',
+      flex: 'none',
+      border: `1.5px solid ${status === 'fail' ? 'var(--sb-danger)' : status === 'blocked' ? 'var(--sb-warn)' : 'var(--sb-border)'}`,
+      background: status === 'pass' ? 'var(--sb-ok)' : status === 'fail' ? 'var(--sb-danger)' : 'transparent',
+    })
+
+    function Projects({ api, busy, setBusy, setNotice }) {
+      const [list, setList] = React.useState(null)
+      const [opts, setOpts] = React.useState(null)
+      const [form, setForm] = React.useState(false)
+      const [pack, setPack] = React.useState('')
+      const [family, setFamily] = React.useState('')
+      const [name, setName] = React.useState('')
+      const [goal, setGoal] = React.useState('')
+      const [err, setErr] = React.useState(null)
+      const [projQ, setProjQ] = React.useState('')
+      // 报告填写：editing 是项目 slug，draft 是 { [槽]: { valuesText, provenanceText } }
+      const [editing, setEditing] = React.useState(null)
+      const [draft, setDraft] = React.useState({})
+      const [reportErr, setReportErr] = React.useState(null)
+      const [reportOk, setReportOk] = React.useState(null)
+      // 产物预览：{ slug, file, kind, text, truncated } | null
+      const [viewer, setViewer] = React.useState(null)
+
+      // 「更多」菜单：点外面收起。用 pointerdown 而不是 details 的 blur——
+      // blur 会和原生 toggle 抢先后，导致"再点一次更多"收不起来。
+      React.useEffect(() => {
+        const onDown = (e) => {
+          for (const d of document.querySelectorAll('.scribe-more[open]')) {
+            if (!d.contains(e.target)) d.open = false
+          }
+        }
+        document.addEventListener('pointerdown', onDown, true)
+        return () => document.removeEventListener('pointerdown', onDown, true)
+      }, [])
+
+      const valuesToText = (values) =>
+        Object.entries(values ?? {})
+          .map(([k, v]) => `${k}=${v}`)
+          .join('\n')
+      // 判据 `unlocated_items == 0` → 占位 `unlocated_items=0`：人照着填就行，不用想变量名
+      const criterionHint = (acceptance) => {
+        const first = String(acceptance ?? '').split(/[；;]/)[0]?.trim() || ''
+        const m = first.match(/^([A-Za-z_][\w.]*)\s*(?:==|>=|<=|!=|>|<)\s*(-?\d+(?:\.\d+)?)$/)
+        return m ? `${m[1]}=${m[2]}` : 'unlocated_items=0'
+      }
+      const textToValues = (text) => {
+        const out = {}
+        for (const line of String(text ?? '').split('\n')) {
+          const t = line.trim()
+          if (!t) continue
+          const i = t.indexOf('=')
+          if (i <= 0) throw new Error(`要写成「名字=数字」：${t}`)
+          const key = t.slice(0, i).trim()
+          const raw = t.slice(i + 1).trim()
+          const num = Number(raw)
+          if (!key) throw new Error(`数值没有名字：${t}`)
+          if (!Number.isFinite(num)) throw new Error(`${key} 不是数字：${raw}`)
+          out[key] = num
+        }
+        return out
+      }
+
+      // 导出：先写盘（服务端），成功后开两个下载标签。
+      // 为什么不先预览：交付件是拿去用的，预览反而多一步；内容在面板里已经看得到。
+      const exportOffice = async (slug) => {
+        if (busy) return
+        setBusy(true)
+        setNotice(null)
+        try {
+          const r = await api.exportOffice(slug)
+          const c = r.counts ?? {}
+          setNotice(`已导出 ${r.slots} 个槽（${c.pass ?? 0} 通过 · ${c.fail ?? 0} 失败 · ${c.unknown ?? 0} 未定）：${(r.files ?? []).join('、')}`)
+          for (const file of r.files ?? []) window.open(api.officeUrl(slug, file), '_blank', 'noopener')
+        } catch (e) {
+          setNotice(String((e && e.message) || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const openArtifact = async (slug, file) => {
+        if (viewer && viewer.slug === slug && viewer.file === file) {
+          setViewer(null)
+          return
+        }
+        try {
+          const r = await api.artifact(slug, file)
+          setViewer({ slug, file, kind: r.kind, text: r.text, truncated: r.truncated })
+        } catch (e) {
+          setReportErr(null)
+          setNotice(String((e && e.message) || e))
+          setViewer(null)
+        }
+      }
+
+      const openReport = async (slug) => {
+        setReportErr(null)
+        setReportOk(null)
+        setEditing(slug)
+        setDraft({})
+        try {
+          const r = await api.report(slug)
+          const next = {}
+          for (const sl of r.slots ?? []) {
+            next[sl.slot] = {
+              valuesText: valuesToText(sl.values),
+              provenanceText: (sl.provenance ?? []).join('\n'),
+              acceptance: String(sl.acceptance ?? ''),
+            }
+          }
+          setDraft(next)
+        } catch (e) {
+          setReportErr(String((e && e.message) || e))
+        }
+      }
+
+      const saveReport = async (slug) => {
+        setReportErr(null)
+        try {
+          const rows = Object.entries(draft).map(([slot, d]) => ({
+            slot,
+            values: textToValues(d.valuesText),
+            provenance: String(d.provenanceText ?? '')
+              .split('\n')
+              .map((x) => x.trim())
+              .filter(Boolean),
+          }))
+          const r = await api.saveReport(slug, rows)
+          // 结果就写在表单下面：顶部提示条离按钮可能隔了一屏（用户报过"没看到提示"）
+          setReportOk(r.text)
+          setReportErr(null)
+          load()
+        } catch (e) {
+          setReportErr(String((e && e.message) || e))
+        }
+      }
+
+      const load = React.useCallback(() => {
+        api.projects().then(
+          (r) => setList(r.projects ?? []),
+          (e) => setErr(String((e && e.message) || e)),
+        )
+      }, [api])
+      React.useEffect(() => load(), [load])
+
+      const openForm = async () => {
+        setForm(true)
+        setErr(null)
+        try {
+          // 每次都重取：刚新增的蓝图/案例要能立刻选到（以前缓存过一次就不刷新）。
+          const o = await api.projectOptions()
+          setOpts(o)
+          const kept = (o.packs ?? []).find((p) => p.slug === pack) ?? (o.packs ?? [])[0]
+          const b0 = kept && (kept.blueprints ?? []).find((b) => b.family === family)
+          const b = b0 ?? (kept && (kept.blueprints ?? [])[0])
+          setPack(kept ? kept.slug : '')
+          setFamily(b ? b.family : '')
+          setName(b ? b.title : '')
+        } catch (e) {
+          setErr(String((e && e.message) || e))
+        }
+      }
+
+      const packs = (opts && opts.packs) || []
+      const curPack = packs.find((p) => p.slug === pack)
+      const blueprints = (curPack && curPack.blueprints) || []
+
+      const pickPack = (slug) => {
+        const p = packs.find((x) => x.slug === slug)
+        const b = p && (p.blueprints ?? [])[0]
+        setPack(slug)
+        setFamily(b ? b.family : '')
+        setName(b ? b.title : '')
+      }
+
+      const create = async () => {
+        if (busy || !pack || !family) return
+        setBusy(true)
+        setErr(null)
+        try {
+          const qs = new URLSearchParams({ pack, family, name, goal }).toString()
+          const r = await api.projectNew(qs)
+          setNotice(`已建项目 ${r.slug}：${STAGE_LABEL[r.run && r.run.stage] ?? (r.run && r.run.stage) ?? ''}`)
+          setForm(false)
+          setGoal('')
+          load()
+        } catch (e) {
+          setErr(String((e && e.message) || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const advance = async (slug) => {
+        if (busy) return
+        setBusy(true)
+        setErr(null)
+        try {
+          const r = await api.projectRun(slug)
+          const step = (r.steps ?? []).find((x) => x.status !== 'pass')
+          const missing = step && step.need ? `（缺：${step.need}）` : ''
+          setNotice(`推进完成，停在「${STAGE_LABEL[r.stage] ?? r.stage}」${missing}`)
+          load()
+        } catch (e) {
+          setErr(String((e && e.message) || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const remove = async (slug) => {
+        if (busy) return
+        setBusy(true)
+        setErr(null)
+        try {
+          const r = await api.projectDelete(slug)
+          setNotice(r.undo ? { text: r.text, undo: r.undo } : r.text)
+          load()
+        } catch (e) {
+          setErr(String((e && e.message) || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      // 巡检：把"变了什么"放进提示条。没变化也说话——不然人不知道按钮点没点着。
+      const watchProjects = async () => {
+        if (busy) return
+        setBusy(true)
+        try {
+          const r = await api.watch()
+          const list = r.changes ?? []
+          reload()
+          setNotice(
+            list.length
+              ? [`巡检：${r.projects} 个项目，${list.length} 处变化`, ...list.map((c) => `· ${c.slug}：${c.text}`)].join('\n')
+              : `巡检：${r.projects} 个项目，没有变化`,
+          )
+        } catch (e) {
+          setNotice(String((e && e.message) || e))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const openRun = async (slug) => {
+        try {
+          await api.openRun(slug)
+        } catch (e) {
+          setErr(String((e && e.message) || e))
+        }
+      }
+
+      const allRows = list ?? []
+      const qq = projQ.trim().toLowerCase()
+      const rows = qq
+        ? allRows.filter((p) => `${p.name} ${p.family} ${p.pack} ${p.goal}`.toLowerCase().includes(qq))
+        : allRows
+      return h(
+        'div',
+        { style: { ...S.card, marginTop: 10 } },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'baseline', gap: 8 } },
+          h('div', { style: { ...S.label, marginTop: 0 } }, `项目${allRows.length ? ` · ${allRows.length}` : ''}`),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: { ...S.act, marginLeft: 'auto', flex: 'none' },
+              title: '扫一遍所有项目，只报跟上一次比变了什么',
+              disabled: busy,
+              onClick: () => watchProjects(),
+            },
+            '巡检',
+          ),
+          h(
+            'button',
+            { type: 'button', style: { ...S.act, flex: 'none' }, onClick: () => (form ? setForm(false) : openForm()) },
+            form ? '取消' : '新建项目',
+          ),
+        ),
+        list === null ? h('div', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 6 } }, '读项目…') : null,
+        allRows.length > 3
+          ? h('input', {
+              style: { ...S.input, height: 26, fontSize: 'var(--sb-fs-body)', marginTop: 8 },
+              value: projQ,
+              placeholder: `过滤：${allRows.length} 个项目（名字 / 族 / 包）`,
+              onChange: (e) => setProjQ(e.currentTarget.value),
+            })
+          : null,
+        allRows.length && !rows.length && qq
+          ? h('div', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 6 } }, `没有匹配「${projQ}」的项目`)
+          : null,
+        list !== null && !allRows.length && !form
+          ? h('div', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 6 } }, '还没有项目：选一个库和它下面的蓝图，创建后自动推进到第一个需要你的地方。')
+          : null,
+
+        form
+          ? h(
+              'div',
+              { style: { marginTop: 8 } },
+              h('div', { style: S.label }, '包（蓝图住在哪个知识包）'),
+              h(
+                'select',
+                { style: { ...S.input, height: 26, fontSize: 12 }, value: pack, onChange: (e) => pickPack(e.currentTarget.value) },
+                packs.length
+                  ? packs.map((p) => h('option', { key: p.slug, value: p.slug }, `${p.title}（${p.blueprints.length} 份蓝图）`))
+                  : h('option', { value: '' }, '（还没有可开工的蓝图）'),
+              ),
+              h('div', { style: S.label }, '蓝图（一族一份）'),
+              h(
+                'select',
+                {
+                  style: { ...S.input, height: 26, fontSize: 12 },
+                  value: family,
+                  onChange: (e) => {
+                    setFamily(e.currentTarget.value)
+                    const b = blueprints.find((x) => x.family === e.currentTarget.value)
+                    if (b) setName(b.title)
+                  },
+                },
+                blueprints.length
+                  ? blueprints.map((b) =>
+                      h('option', { key: b.family, value: b.family }, `${b.title} · ${b.slots} 槽${b.gaps ? ` · ${b.gaps} 缺` : ''}`),
+                    )
+                  : h('option', { value: '' }, '先让一个库长出蓝图'),
+              ),
+              h('div', { style: S.label }, '项目名'),
+              h('input', { style: { ...S.input, height: 26, fontSize: 12 }, value: name, onChange: (e) => setName(e.currentTarget.value) }),
+              h('div', { style: S.label }, '目标（可留空）'),
+              h('input', {
+                style: { ...S.input, height: 26, fontSize: 12 },
+                value: goal,
+                placeholder: '一句话：这个项目要达成什么',
+                onChange: (e) => setGoal(e.currentTarget.value),
+              }),
+              h(
+                'button',
+                { type: 'button', style: { ...S.act, ...S.actPrimary, marginTop: 8 }, disabled: busy || !pack || !family, onClick: create },
+                busy ? '创建中…' : '创建并推进',
+              ),
+            )
+          : null,
+
+        err ? h('div', { style: { ...S.err, marginTop: 6 } }, err) : null,
+
+        rows.map((p) => {
+          const stages = p.stages ?? []
+          const cur = stages.find((x) => x.status !== 'pass') ?? null
+          // 动作按"常用 + 溢出"组织（Carbon OverflowMenu / 常见的 ··· 菜单做法）：
+          // 主操作留在外面，其余收进「更多」；宽面板直接排开，窄面板只留前两个 + 更多。
+          // 不靠固定行数，也不让按钮换行结块。
+          const docActions = ([
+            ['PLAN.md', '策划书'],
+            ['report.json', '报告'],
+            ['check.json', '验收'],
+          ].concat(p.stage === 'fill' ? [['补料.md', '补料']] : [])).map(([file, label]) => ({
+            key: file,
+            label,
+            title: `在面板里看 ${file}`,
+            active: viewer?.slug === p.slug && viewer?.file === file,
+            onClick: () => openArtifact(p.slug, file),
+          }))
+          docActions.push({
+            key: 'fill-report',
+            label: '填结果',
+            title: '按槽填数值与出处（report.json）；填完再点推进',
+            onClick: () => (editing === p.slug ? setEditing(null) : openReport(p.slug)),
+          })
+          const moreActions = [
+            ...(['report', 'check', 'done'].includes(p.stage)
+              ? [{ key: 'export', label: '导出', title: '导出交付件：Excel（验收表）+ Word（含策划书）', onClick: () => exportOffice(p.slug) }]
+              : []),
+            { key: 'remove', label: '删除', title: '挪进回收站，可撤销', onClick: () => remove(p.slug), danger: true },
+          ]
+          const menuButton = (a) =>
+            h(
+              'button',
+              { key: a.key, type: 'button', style: { ...S.act, ...S.menuItem, ...(a.danger ? { color: 'var(--sb-danger)' } : {}) }, title: a.title, disabled: busy, onClick: a.onClick },
+              a.label,
+            )
+          return h(
+            'div',
+            { key: p.slug, style: { marginTop: 10, borderTop: '1px dashed var(--sb-border-soft)', paddingTop: 8 } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 'var(--sb-fs-body)', color: 'var(--sb-text-2)', fontWeight: 600 } }, p.name || p.family),
+              h('span', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)' } }, `${p.pack} · ${p.family}`),
+            ),
+            h('div', { style: { display: 'flex', gap: 4, marginTop: 5 } }, stages.map((x) => h('span', { key: x.id, style: dot(x.status), title: `${x.label}：${x.detail || ''}` }))),
+            cur
+              ? h(
+                  'div',
+                  { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 4, lineHeight: '16px' } },
+                  `${cur.status === 'fail' ? '✗' : '⏸'} 停在「${STAGE_LABEL[cur.id] || cur.id}」：${cur.detail || ''}`,
+                  cur.need ? `　缺：${cur.need}` : '',
+                )
+              : h('div', { style: { ...S.dim, fontSize: 'var(--sb-fs-meta)', marginTop: 4 } }, '✓ 全部通过'),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 7 } },
+              h(
+                'button',
+                { type: 'button', style: { ...S.act, ...S.actPrimary }, disabled: busy || p.stage === 'done', onClick: () => advance(p.slug) },
+                p.stage === 'done' ? '已完成' : '推进',
+              ),
+              h('button', { type: 'button', style: S.act, title: '打开 runs/<slug>：策划书、报告、验收结果都在里面', onClick: () => openRun(p.slug) }, '打开'),
+              h(
+                'details',
+                {
+                  className: 'scribe-more',
+                  onKeyDown: (e) => {
+                    if (e.key !== 'Escape') return
+                    e.currentTarget.open = false
+                    const sum = e.currentTarget.querySelector('summary')
+                    if (sum) sum.focus()
+                  },
+                },
+                h('summary', { style: { ...S.act, display: 'inline-flex', alignItems: 'center', listStyle: 'none' }, title: '更多操作' }, '更多'),
+                h(
+                  'div',
+                  {
+                    className: 'scribe-menu',
+                    role: 'group',
+                    'aria-label': '更多操作',
+                    onClick: (e) => {
+                      const d = e.currentTarget.closest('details')
+                      if (d) d.open = false
+                    },
+                  },
+                  docActions.map(menuButton),
+                  moreActions.length ? h('div', { className: 'scribe-menu-sep' }) : null,
+                  moreActions.map(menuButton),
+                ),
+              ),
+            ),
+            viewer && viewer.slug === p.slug
+              ? (() => {
+                  // check.json 能画成逐槽三态，就别再甩原始 JSON：数字对不上时人要看的是"哪个槽为什么没算"
+                  let checkData = null
+                  if (viewer.file === 'check.json') {
+                    try {
+                      const parsed = JSON.parse(viewer.text)
+                      if (Array.isArray(parsed.results)) checkData = parsed
+                    } catch {
+                      checkData = null
+                    }
+                  }
+                  const tone = { pass: 'var(--sb-ok)', fail: 'var(--sb-danger)', unknown: 'var(--sb-text-2)' }
+                  return h(
+                    'div',
+                    { style: { marginTop: 8 } },
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4 } },
+                      h('span', { style: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-text-2)' } }, viewer.file),
+                      viewer.truncated ? h('span', { style: { fontSize: 'var(--sb-fs-meta)', opacity: 0.7 } }, '（只显示前 40KB）') : null,
+                    ),
+                    checkData
+                      ? h(
+                          'div',
+                          { style: { display: 'grid', gap: 3 } },
+                          h(
+                            'div',
+                            { style: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-text-2)' } },
+                            `验收：${checkData.counts?.pass ?? 0} 通过 · ${checkData.counts?.fail ?? 0} 失败 · ${checkData.counts?.unknown ?? 0} 未定`,
+                          ),
+                          checkData.results.map((r) =>
+                            h(
+                              'div',
+                              { key: r.slot, style: { display: 'flex', gap: 6, alignItems: 'baseline', fontSize: 'var(--sb-fs-meta)', lineHeight: '16px' } },
+                              h('span', { style: { flex: 'none', width: 10, color: tone[r.state] || 'inherit' } }, r.state === 'pass' ? '✓' : r.state === 'fail' ? '✗' : '·'),
+                              h('span', { style: { flex: 'none', minWidth: 92, color: 'var(--sb-text-2)' } }, r.slot),
+                              h('span', { style: { flex: 'none', fontFamily: 'ui-monospace, monospace', fontSize: 'var(--sb-fs-meta)', opacity: 0.8 } }, r.criterion),
+                              h('span', { style: { flex: '1 1 auto', minWidth: 0, opacity: 0.75 } }, r.why || ''),
+                              h('span', { style: { flex: 'none', fontSize: 'var(--sb-fs-meta)', color: tone[r.state] || 'inherit' } }, r.state),
+                            ),
+                          ),
+                        )
+                      : h(
+                          'pre',
+                          {
+                            style: {
+                              margin: 0,
+                              maxHeight: 260,
+                              overflow: 'auto',
+                              fontSize: 'var(--sb-fs-meta)',
+                              lineHeight: '15px',
+                              fontFamily: 'ui-monospace, monospace',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              background: 'var(--sb-surface)',
+                              border: '1px solid var(--sb-border-soft)',
+                              borderRadius: 6,
+                              padding: '6px 8px',
+                            },
+                          },
+                          viewer.text,
+                        ),
+                  )
+                })()
+              : null,
+            editing === p.slug
+              ? h(
+                  'div',
+                  { style: { marginTop: 8, display: 'grid', gap: 6 } },
+                  h('div', { style: { ...S.dim, fontSize: 10.5 } }, '每个槽：一行一个「名字=数字」，出处一行一条。存了才进 report.json。'),
+                  Object.keys(draft).length === 0
+                    ? h('div', { style: S.empty }, reportErr || '读报告…')
+                    : Object.entries(draft).map(([slot, d]) =>
+                        h(
+                          'div',
+                          { key: slot },
+                          h(
+                            'div',
+                            { style: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-text-2)', marginBottom: 2 } },
+                            slot,
+                            d.acceptance
+                              ? h('span', { style: { marginLeft: 6, opacity: 0.75 } }, `验收：${d.acceptance}`)
+                              : null,
+                          ),
+                          h('textarea', {
+                            style: { ...S.input, height: 52, fontSize: 'var(--sb-fs-meta)', fontFamily: 'ui-monospace, monospace', resize: 'vertical' },
+                            value: d.valuesText,
+                            placeholder: criterionHint(d.acceptance),
+                            onChange: (e) => setDraft({ ...draft, [slot]: { ...d, valuesText: e.currentTarget.value } }),
+                          }),
+                          h('textarea', {
+                            style: { ...S.input, height: 40, fontSize: 'var(--sb-fs-meta)', fontFamily: 'ui-monospace, monospace', resize: 'vertical', marginTop: 4 },
+                            value: d.provenanceText,
+                            placeholder: 'inventory/a.md 第 12 行',
+                            onChange: (e) => setDraft({ ...draft, [slot]: { ...d, provenanceText: e.currentTarget.value } }),
+                          }),
+                        ),
+                      ),
+                  reportErr && Object.keys(draft).length ? h('div', { style: S.err }, reportErr) : null,
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                    h('button', { type: 'button', style: { ...S.act, ...S.actPrimary }, onClick: () => saveReport(p.slug) }, '保存'),
+                    h('button', { type: 'button', style: S.act, onClick: () => setEditing(null) }, '取消'),
+                    reportOk ? h('span', { style: { fontSize: 'var(--sb-fs-meta)', color: 'var(--sb-text-2)' } }, `✓ ${reportOk}`) : null,
+                  ),
+                )
+              : null,
+          )
+        }),
+      )
+    }
+
     function Panel({ sessionId }) {
       const api = React.useMemo(() => makeApi(sessionId ?? ''), [sessionId])
       const [state, reload] = useLibrary(api)
@@ -1206,10 +2064,15 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = React.useState(null)
       const [openKey, setOpenKey] = React.useState(null)
       const [sections, setSections] = React.useState({ local: true, downloads: true, packs: true, disabled: false, add: false })
+      const [, setLibTick] = React.useState(0)
       const [catalogQ, setCatalogQ] = React.useState('')
       const [catalog, setCatalog] = React.useState(null)
       const [gitUrl, setGitUrl] = React.useState('')
+      // 一层视图：每个视图只回答一个任务（总览 / 项目 / 检索 / 源），不再把所有卡片竖着堆完
+      const [view, setView] = React.useState('overview')
       const data = state.data
+
+
 
       const act = async (op, extra = '') => {
         if (busy) return false
@@ -1229,13 +2092,45 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const openViz = (slug) => window.open(`/okf/viz/${encodeURIComponent(slug)}`, '_blank', 'noopener')
-      // 示例包随插件安装，纯静态渲染：装完不用先跑一次蒸馏、也不花 token 就能看到成品。
-      const openSample = () => window.open('/okf/sample', '_blank', 'noopener')
-      // 仪表盘：库的构成 + 最近"被喂进去/被查过/被读过"的记录。
-      // 放独立页而不是塞进侧栏：这页要的是横向空间（缩略图、时间线、7 天柱）。
-      const openDash = () => window.open('/okf/dash', '_blank', 'noopener')
+      // AI 签字：服务端先跑对账（verify.mjs），过了才写 confirmed；没过就说清哪条不过。
+      const aiSignItem = async (kind, slug, file, all = false) => {
+        if (busy) return false
+        setBusy(true)
+        setNotice(null)
+        try {
+          const r = await api.aiSign(kind, slug, file, all)
+          setNotice(r.text)
+          return true
+        } catch (e) {
+          setNotice(String((e && e.message) || e))
+          return false
+        } finally {
+          setBusy(false)
+        }
+      }
 
+      // 人工确认：写进文件（status + verified），不是只改界面状态。
+      const confirmItem = async (kind, slug, file, all = false) => {
+        if (busy) return false
+        setBusy(true)
+        setNotice(null)
+        try {
+          const r = await api.confirm(kind, slug, file, all)
+          setNotice(r.text)
+          return true
+        } catch (e) {
+          setNotice(String((e && e.message) || e))
+          return false
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      // 多库时可视化地址也要带库：否则同名包会打开另一个库里的那份
+      const openViz = (slug) => window.open(libParam(`/okf/viz/${encodeURIComponent(slug)}`), '_blank', 'noopener')
+      // 示例包可选：装了才显示入口，纯静态渲染，不用先跑一次蒸馏、也不花 token。
+      const openSample = () => window.open('/okf/sample', '_blank', 'noopener')
+      const hasSample = Boolean(data && data.sample)
       const searchCatalog = async () => {
         if (busy) return
         setBusy(true)
@@ -1253,18 +2148,108 @@ window.__ModuleLoader__.load({
       // （面板写 1703，下面的搜索却只在 2 个在用包里找）。
       const activeTotal = data ? (data.packs ?? []).filter((p) => p.enabled).reduce((a, p) => a + (p.concepts ?? 0), 0) : null
       const stoppedTotal = data ? (data.packs ?? []).filter((p) => !p.enabled).reduce((a, p) => a + (p.concepts ?? 0), 0) : 0
+      const libList = (data && data.libraries) || []
+      const currentLib = libList.find((l) => l.current)?.id ?? ''
+      const switchLib = (id) => {
+        ACTIVE_LIB = id
+        try {
+          window.localStorage.setItem('scribe:library', JSON.stringify(id))
+        } catch {
+          /* 隐私模式下存不了，切是能切的 */
+        }
+        setLibTick((n) => n + 1)
+        reload()
+      }
+      // 视图导航：计数只给"能量出来"的两个（概览=在用条数，源=在用包数），
+      // 项目与检索的计数在各自组件里，不在这里编。
+      const VIEWS = [
+        { id: 'overview', label: '概览' },
+        { id: 'projects', label: '项目' },
+        { id: 'search', label: '检索' },
+        { id: 'sources', label: '源' },
+      ]
+      const tabCount = (id) =>
+        id === 'overview' ? activeTotal : id === 'sources' ? (data ? data.packs.filter((p) => p.enabled).length : null) : null
+      const onTabKey = (e) => {
+        const ids = VIEWS.map((v) => v.id)
+        const i = ids.indexOf(view)
+        let next = null
+        if (e.key === 'ArrowRight') next = ids[(i + 1) % ids.length]
+        else if (e.key === 'ArrowLeft') next = ids[(i + ids.length - 1) % ids.length]
+        else if (e.key === 'Home') next = ids[0]
+        else if (e.key === 'End') next = ids[ids.length - 1]
+        if (!next) return
+        e.preventDefault()
+        setView(next)
+        const el = document.getElementById('scribe-tab-' + next)
+        if (el) el.focus()
+      }
+      const nav = h(
+        'div',
+        { className: 'scribe-nav', role: 'tablist', 'aria-label': '知识库面板分区' },
+        VIEWS.map((v) => {
+          const n = tabCount(v.id)
+          return h(
+            'button',
+            {
+              key: v.id,
+              id: 'scribe-tab-' + v.id,
+              type: 'button',
+              role: 'tab',
+              'aria-selected': view === v.id ? 'true' : 'false',
+              'aria-controls': 'scribe-view-' + v.id,
+              tabIndex: view === v.id ? 0 : -1,
+              className: 'scribe-tab',
+              onClick: () => setView(v.id),
+              onKeyDown: onTabKey,
+            },
+            v.label,
+            n != null ? h('span', { className: 'n', 'aria-hidden': 'true' }, n) : null,
+          )
+        }),
+      )
+
       const head = h(
         'div',
-        { style: S.head },
+        { className: 'scribe-head', style: S.head },
         h('span', { style: S.h1 }, '知识库'),
+        // 多库时才出现：只有一个库的人不该多看见一个没用的下拉
+        libList.length > 1
+          ? h(
+              'select',
+              {
+                style: S.pick,
+                value: currentLib,
+                title: '切换知识库（目录在磁盘上，切库不重启）',
+                onChange: (e) => switchLib(e.currentTarget.value),
+              },
+              libList.map((l) => h('option', { key: l.id, value: l.id }, l.name)),
+            )
+          : null,
         activeTotal ? h('span', { style: S.count }, `${activeTotal} 条`) : null,
         stoppedTotal
           ? h('span', { style: { ...S.count, opacity: 0.75 }, title: '停用的包不参与检索，只有看图/翻看时才会打开' }, `· 停用 ${stoppedTotal}`)
           : null,
         h('span', { style: { flex: 1 } }),
-        h('button', { type: 'button', style: S.ghost, title: '随插件的示例知识库：128 篇论文、881 条概念，不花 token', onClick: openSample }, '看示例'),
+        // 巡检角标：只在"上次巡检发现了变化"时出现，点一下重跑一次
+        data && data.watch && data.watch.changes > 0
+          ? h(
+              'button',
+              {
+                type: 'button',
+                style: { ...S.ghost, color: 'var(--sb-text)' },
+                title: (data.watch.items ?? []).map((c) => `${c.slug}：${c.text}`).join('\n') || '上次巡检有变化',
+                onClick: () => watchProjects(),
+              },
+              `巡检 · ${data.watch.changes}`,
+            )
+          : null,
+        hasSample
+          ? h('button', { type: 'button', style: S.ghost, title: '随插件安装的示例知识库：纯静态渲染，不花 token', onClick: openSample }, '看示例')
+          : null,
         h('button', { type: 'button', style: S.ghost, title: '在文件管理器里打开库', onClick: () => act('open', '&which=lib') }, '打开'),
         h('button', { type: 'button', style: S.ghost, onClick: reload }, '刷新'),
+        data ? nav : null,
       )
 
       // 错误状态也要给下一步：只报错不给出路，等于让人自己查（启发式：可恢复）
@@ -1276,11 +2261,11 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { ...S.card, borderColor: 'var(--sb-danger)' } },
-            h('div', { style: S.err }, state.error),
+            h('div', { style: S.err, role: 'alert' }, state.error),
             h('button', { type: 'button', style: { ...S.act, marginTop: 8 }, onClick: reload }, '重试'),
           ),
         )
-      if (!data) return h('div', { style: S.panel }, head, h('div', { style: S.dim }, '读取中…'))
+      if (!data) return h('div', { style: S.panel }, head, h('div', { style: S.dim, role: 'status' }, '读取中…'))
 
       const q = query.trim()
       const local = data.local.filter((r) => matches(r, q))
@@ -1328,6 +2313,8 @@ window.__ModuleLoader__.load({
               key: `${kind}:${row.slug}`,
               row,
               api,
+              onConfirm: (k, file, all) => confirmItem(k, row.slug, file, all),
+              onAiSign: (k, file, all) => aiSignItem(k, row.slug, file, all),
               enabled: opts.withDot ? row.enabled !== false : undefined,
               expanded: openKey === `${kind}:${row.slug}`,
               onExpand: () => setOpenKey((cur) => (cur === `${kind}:${row.slug}` ? null : `${kind}:${row.slug}`)),
@@ -1338,6 +2325,7 @@ window.__ModuleLoader__.load({
       }
 
       const total = data.packs.filter((p) => p.enabled).length
+      const stoppedCount = data.packs.filter((p) => !p.enabled).length
       const toggle = (id) => setSections((s) => ({ ...s, [id]: !s[id] }))
 
       ensureCss()
@@ -1353,45 +2341,19 @@ window.__ModuleLoader__.load({
         kpi(stoppedTotal || '0', '停用条数'),
       )
 
+      // 四个面板都保持挂载：切换视图不重置检索词、不重取项目、不丢展开行。
+      // hidden 只影响可见性，读屏也会跳过（role=tabpanel 的 hidden 由浏览器直接移出无障碍树）。
+      const viewPanel = (id, ...kids) =>
+        h(
+          'div',
+          { id: 'scribe-view-' + id, role: 'tabpanel', 'aria-labelledby': 'scribe-tab-' + id, hidden: view !== id },
+          ...kids,
+        )
+
       return h(
         'div',
         { className: 'scribe-panel', style: S.panel },
         head,
-        kpis,
-        h('div', { key: 'askbox-card', style: S.card }, h(AskBox, { api })),
-        h(DistillAction, { key: 'distill', api, onDone: reload }),
-        h(HealthBar, { key: 'health', api, recallOn: on, onToggleRecall: () => api.recall(!on).then(reload, reload) }),
-
-        everythingEmpty
-          ? h(
-              'div',
-              { style: { ...S.empty, paddingTop: 12 } },
-              h('div', null, '库里还没有包。'),
-              h(
-                'div',
-                { style: { marginTop: 6, ...S.dim } },
-                '可以先看示例（不花 token），或者展开下面的「添加源」；也可以让 agent 跑一次 /scribe run。',
-              ),
-              h(
-                'button',
-                { type: 'button', style: { ...S.act, ...S.actPrimary, marginTop: 8 }, onClick: openSample },
-                '看示例（881 条）',
-              ),
-            )
-          : null,
-
-        h(
-          'div',
-          { style: { marginTop: 14 } },
-          h('input', {
-            style: { ...S.input, height: 28, fontSize: 12 },
-            value: query,
-            placeholder: `在 ${total} 个在用包里按名字过滤`,
-            onChange: (e) => setQuery(e.currentTarget.value),
-          }),
-        ),
-
-
 
         notice
           ? h(
@@ -1414,72 +2376,152 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        h(Section, { title: '本地产出', count: data.local.length, open: sections.local, onToggle: () => toggle('local'), first: true },
-          list(local, 'local', { empty: everythingEmpty ? null : '对话蒸馏出来的包会出现在这里' })),
+        viewPanel(
+          'overview',
+          kpis,
+          everythingEmpty
+            ? h(
+                'div',
+                { style: { ...S.empty, paddingTop: 12 } },
+                h('div', null, '库里还没有包。'),
+                h(
+                  'div',
+                  { style: { marginTop: 6, ...S.dim } },
+                  hasSample
+                    ? '可以先看示例（不花 token），或者到「源」里添加；也可以让 agent 跑一次 /scribe run。'
+                    : '到「源」里添加一个包，或者让 agent 跑一次 /scribe run。',
+                ),
+                hasSample
+                  ? h(
+                      'button',
+                      { type: 'button', style: { ...S.act, ...S.actPrimary, marginTop: 8 }, onClick: openSample },
+                      '看示例',
+                    )
+                  : null,
+              )
+            : null,
+          h(DistillAction, { key: 'distill', api, onDone: reload }),
+          h(HealthBar, { key: 'health', api, recallOn: on, onToggleRecall: () => api.recall(!on).then(reload, reload) }),
+        ),
 
-        h(Section, { title: '待采用', count: data.downloads.length, open: sections.downloads, onToggle: () => toggle('downloads') },
-          list(downloads, 'downloads', { empty: everythingEmpty ? null : '从目录下载的包先落这里，采用之后才进扫描范围' })),
+        viewPanel('projects', h(Projects, { key: 'projects', api, busy, setBusy, setNotice })),
 
-        h(Section, { title: '在用', count: total, open: sections.packs, onToggle: () => toggle('packs') },
-          list(active, 'packs', { withDot: true })),
-
-        h(Section, { title: '停用', count: data.packs.filter((p) => !p.enabled).length, open: sections.disabled, onToggle: () => toggle('disabled') },
-          list(stopped, 'disabled', { withDot: true })),
-
-        h(Section, { title: '添加源', count: '＋', open: sections.add, onToggle: () => toggle('add') },
+        viewPanel(
+          'search',
+          h('div', { key: 'askbox-card', style: S.card }, h(AskBox, { api })),
           h(
             'div',
-            { style: { display: 'flex', flexDirection: 'column' } },
-            h('div', { style: { ...S.label, marginTop: 8 } }, '从目录下载'),
+            { style: { ...S.dim, marginTop: 2 } },
+            `检索范围：${total} 个在用包、${activeTotal ?? 0} 条概念。停用的包不参与检索，只在「源」里翻看。`,
+          ),
+        ),
+
+        viewPanel(
+          'sources',
+          h(
+            'div',
+            { key: 'filter', style: { marginTop: 4 } },
+            // 过滤是唯一入口：给它一个名字、一个计数和一个清空键，别让人对着占位符猜
             h(
               'div',
-              { style: { display: 'flex', gap: 6, marginTop: 5 } },
-              h('input', {
-                style: S.input,
-                value: catalogQ,
-                placeholder: '关键词（留空 = 最热门）',
-                onChange: (e) => setCatalogQ(e.currentTarget.value),
-                onKeyDown: (e) => e.key === 'Enter' && searchCatalog(),
-              }),
-              h('button', { type: 'button', style: S.act, disabled: busy, onClick: searchCatalog }, busy ? '…' : '搜'),
+              { style: S.filterRow },
+              // 标签的通用样式带 marginTop:10（给它单独成行时用的），放进这一行会把基线压歪
+              h('label', { htmlFor: 'scribe-filter', style: { ...S.label, marginTop: 0, flex: 'none' } }, '筛选'),
+              h(
+                'span',
+                { style: { ...S.count, marginLeft: 'auto' } },
+                q
+                  ? `${local.length + downloads.length + active.length + stopped.length} 个匹配`
+                  : `${total} 个在用`,
+              ),
+              q
+                ? h('button', { type: 'button', style: S.ghost, onClick: () => setQuery('') }, '清空')
+                : null,
             ),
-            catalog
+            h('input', {
+              id: 'scribe-filter',
+              style: { ...S.input, height: 28, fontSize: 'var(--sb-fs-body)' },
+              value: query,
+              placeholder: '包名 / 主题 / id',
+              onChange: (e) => setQuery(e.currentTarget.value),
+            }),
+            q && local.length + downloads.length + active.length + stopped.length === 0
               ? h(
                   'div',
-                  { style: { display: 'flex', flexDirection: 'column' } },
-                  h('div', { style: { ...S.empty, paddingTop: 8 } }, `共 ${catalog.total} 个${catalog.fromCache ? '（缓存）' : ''}`),
-                  catalog.rows.map((row) =>
-                    h(
-                      'div',
-                      { key: row.slug, style: S.hit },
-                      h(
-                        'div',
-                        { style: S.hitBody },
-                        h('div', { style: S.hitTitle }, row.name, row.version ? h('span', { style: { ...S.version, marginLeft: 6 } }, `v${row.version}`) : null),
-                        h('div', { style: S.hitDesc }, `${row.description || '没有描述'}${row.stars ? ` · ${row.stars}★` : ''}`),
-                      ),
-                      h('button', { type: 'button', style: { ...S.act, flex: 'none' }, disabled: busy, onClick: () => act('get', `&slug=${encodeURIComponent(row.slug)}`) }, '下载'),
-                    ),
-                  ),
+                  { key: 'no-match', style: { ...S.empty, marginTop: 6 } },
+                  h('span', null, `没有匹配「${q}」的包。`),
+                  h('button', { type: 'button', style: { ...S.act, marginLeft: 6 }, onClick: () => setQuery('') }, '清空过滤'),
                 )
               : null,
+          ),
 
-            h('div', { style: S.label }, '从 git 装入（直接进用）'),
+          h(Section, { title: '本地产出', count: data.local.length, open: sections.local, onToggle: () => toggle('local') },
+            list(local, 'local', { empty: everythingEmpty ? null : '对话蒸馏出来的包会出现在这里' })),
+
+          h(Section, { title: '待采用', count: data.downloads.length, open: sections.downloads, onToggle: () => toggle('downloads') },
+            list(downloads, 'downloads', { empty: everythingEmpty ? null : '从目录下载的包先落这里，采用之后才进扫描范围' })),
+
+          h(Section, { title: '在用', count: total, open: sections.packs, onToggle: () => toggle('packs') },
+            list(active, 'packs', { withDot: true })),
+
+          h(Section, { title: '停用', count: stoppedCount, open: sections.disabled, onToggle: () => toggle('disabled') },
+            list(stopped, 'disabled', { withDot: true })),
+
+          h(Section, { title: '添加源', count: '＋', open: sections.add, onToggle: () => toggle('add') },
             h(
               'div',
-              { style: { display: 'flex', gap: 6, marginTop: 5 } },
-              h('input', {
-                style: S.input,
-                value: gitUrl,
-                placeholder: '仓库地址 或 地址 + 子目录',
-                onChange: (e) => setGitUrl(e.currentTarget.value),
-              }),
-              h('button', { type: 'button', style: S.act, disabled: busy || !gitUrl.trim(), onClick: () => act('add-git', `&url=${encodeURIComponent(gitUrl)}`).then((ok) => ok && setGitUrl('')) }, '装入'),
+              { style: { display: 'flex', flexDirection: 'column' } },
+              h('div', { style: { ...S.label, marginTop: 8 } }, '从目录下载'),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, marginTop: 5 } },
+                h('input', {
+                  style: S.input,
+                  value: catalogQ,
+                  placeholder: '关键词（留空 = 最热门）',
+                  onChange: (e) => setCatalogQ(e.currentTarget.value),
+                  onKeyDown: (e) => e.key === 'Enter' && searchCatalog(),
+                }),
+                h('button', { type: 'button', style: S.act, disabled: busy, onClick: searchCatalog }, busy ? '…' : '搜'),
+              ),
+              catalog
+                ? h(
+                    'div',
+                    { style: { display: 'flex', flexDirection: 'column' } },
+                    h('div', { style: { ...S.empty, paddingTop: 8 } }, `共 ${catalog.total} 个${catalog.fromCache ? '（缓存）' : ''}`),
+                    catalog.rows.map((row) =>
+                      h(
+                        'div',
+                        { key: row.slug, style: S.hit },
+                        h(
+                          'div',
+                          { style: S.hitBody },
+                          h('div', { style: S.hitTitle }, row.name, row.version ? h('span', { style: { ...S.version, marginLeft: 6 } }, `v${row.version}`) : null),
+                          h('div', { style: S.hitDesc }, `${row.description || '没有描述'}${row.stars ? ` · ${row.stars}★` : ''}`),
+                        ),
+                        h('button', { type: 'button', style: { ...S.act, flex: 'none' }, disabled: busy, onClick: () => act('get', `&slug=${encodeURIComponent(row.slug)}`) }, '下载'),
+                      ),
+                    ),
+                  )
+                : null,
+
+              h('div', { style: S.label }, '从 git 装入（直接进用）'),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, marginTop: 5 } },
+                h('input', {
+                  style: S.input,
+                  value: gitUrl,
+                  placeholder: '仓库地址 或 地址 + 子目录',
+                  onChange: (e) => setGitUrl(e.currentTarget.value),
+                }),
+                h('button', { type: 'button', style: S.act, disabled: busy || !gitUrl.trim(), onClick: () => act('add-git', `&url=${encodeURIComponent(gitUrl)}`).then((ok) => ok && setGitUrl('')) }, '装入'),
+              ),
             ),
           ),
         ),
 
-        h('div', { style: { ...S.mono, ...S.foot } }, data.library),
+        h('div', { style: { ...S.mono, ...S.foot } }, `${data.library} · ${total} 个在用包`),
       )
     }
 

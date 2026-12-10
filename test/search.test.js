@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { expandQuery, buildIndex, search, SYNONYMS } from '../src/search.js'
+import { expandQuery, buildIndex, search, SYNONYMS, askHint } from '../src/search.js'
 
 const doc = (key, title, desc = '', tags = []) => ({ key, slug: key.split('/')[0], rel: key.split('/').slice(1).join('/'), title, desc, tags, type: 'Fact', prior: '' })
 
@@ -54,4 +54,15 @@ test('空查询返回空结果，不抛错', () => {
   const { hits, qs } = search(buildIndex([doc('p/facts/甲.md', 'x')]), '   ', { top: 5 })
   assert.deepEqual(qs, [])
   assert.deepEqual(hits, [])
+})
+
+// 语义层生效时不再甩"换词"提示：结果本来就不是靠词面命中的
+test('askHint：语义生效时不提示，零重叠/无实词命中时才提示', () => {
+  const bad = { oov: ['一千', '拉到'], oovShare: 0.6, bestMatchedRare: 2 }
+  assert.equal(askHint(bad, { dense: false }).oovCount, 2)
+  assert.equal(askHint(bad, { dense: true }), null)
+  const ok = { oov: ['X'], oovShare: 0.1, bestMatchedRare: 4 }
+  assert.equal(askHint(ok, { dense: false }), null)
+  const weak = { oov: [], oovShare: 0.2, bestMatchedRare: 0 }
+  assert.ok(askHint(weak, { dense: false }))
 })

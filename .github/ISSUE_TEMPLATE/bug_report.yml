@@ -6,12 +6,13 @@ body:
     attributes:
       value: |
         感谢报告。请尽量给最小复现——一段能触发的命令，或一份最小的输入文档。
+        涉及知识包的，附上面板「概览 → 体检」的输出。
   - type: input
     id: version
     attributes:
       label: 版本
       description: 插件版本（`package.json` 里的 version）与 DSH 版本
-      placeholder: "0.1.0 / DSH x.y.z"
+      placeholder: "0.2.0 / DSH x.y.z"
     validations:
       required: true
   - type: textarea
@@ -38,8 +39,8 @@ body:
   - type: textarea
     id: lint
     attributes:
-      label: lint 输出（涉及知识包时）
-      description: 运行 `node cli.js lint <包目录>` 的结果
+      label: 体检输出（涉及知识包时）
+      description: 面板「概览 → 体检」的输出，或 `node tools/blueprint/lint.mjs <包目录>`
       render: shell
     validations:
       required: false

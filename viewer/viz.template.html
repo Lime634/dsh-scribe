@@ -34,33 +34,52 @@
 </style>
 </head>
 <body>
+<!-- 独立页面：没有 ?theme= 时跟随系统深色。GUI 里靠宿主变量，不吃这条。 -->
+<script>
+  if (!document.body.dataset.theme && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.body.dataset.theme = 'dark';
+</script>
+<!-- 键盘用户跳过顶栏与筛选，直接到内容区 -->
+<a class="sb-sr" id="skip-link" href="#tree">跳到总览</a>
 <header>
   <div class="title">
     <strong id="bundle-name"></strong>
     <span class="sb-muted">OKF bundle</span>
   </div>
   <div class="controls">
-    <input id="search" class="sb-input" type="search" placeholder="搜索标题 / id / 标签">
-    <span id="hit-count" class="sb-muted"></span>
-    <select id="filter-type" class="sb-input">
+    <input id="search" class="sb-input" type="search" placeholder="搜索标题 / id / 标签" aria-label="搜索标题、id 或标签">
+    <span id="hit-count" class="sb-muted" role="status" aria-live="polite"></span>
+    <select id="filter-type" class="sb-input" aria-label="按类型筛选">
       <option value="">全部类型</option>
     </select>
-    <button id="reset" class="sb-btn">重置</button>
+    <select id="filter-tag" class="sb-input" aria-label="按主题筛选">
+      <option value="">全部主题</option>
+    </select>
+    <button id="view-toggle" class="sb-btn" type="button" aria-pressed="false">列表</button>
+    <button id="reset" class="sb-btn" type="button">重置</button>
   </div>
 </header>
 <!-- 面包屑：钻进去之后知道自己在哪里，也能一步退回去 -->
 <nav id="crumbs" aria-label="层级"></nav>
+<div id="legend" class="legend" aria-label="类型图例"></div>
 
 <main>
-  <section id="tree">
+  <section id="tree" tabindex="-1" aria-label="知识包总览（类型 → 主题 → 条目）">
     <div id="tip" class="tip" hidden></div>
   </section>
-  <section id="detail">
-    <div id="detail-empty" class="sb-empty">点一个节点看它的内容。</div>
+  <section id="detail" aria-label="条目详情">
+    <!-- 渲染失败也要有出口：说清哪条没渲染出来，并给一个重试 -->
+    <div id="detail-error" class="state-panel" role="alert" hidden>
+      <h2>这条内容没能渲染出来</h2>
+      <p id="detail-error-msg" class="sb-muted"></p>
+      <div class="row-actions">
+        <button id="detail-retry" class="sb-btn" type="button">重试</button>
+        <button id="detail-error-back" class="sb-btn" type="button">回到总览</button>
+      </div>
+    </div>
     <article id="detail-content" hidden>
       <header class="detail-header">
         <span class="type-chip" id="detail-type"></span>
-        <h1 id="detail-title"></h1>
+        <h1 id="detail-title" aria-live="polite"></h1>
         <div class="sb-muted" id="detail-id"></div>
       </header>
       <div class="badges" id="detail-badges"></div>

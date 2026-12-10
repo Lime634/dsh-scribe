@@ -115,7 +115,17 @@ function checkConcept(file, concept, findings, existing = new Set(), dir = '.', 
   if ('status' in concept) {
     const status = str(concept.status)
     if (!STATUS.has(status)) {
-      findings.push(finding('FAIL', 'E_STATUS', file, `未知 status: '${status}'（只允许 draft/stable/deprecated）`))
+      // 案例/蓝图一度用 confirmed 兼职"人签过"。有 verified 的当旧写法给一条警告
+      // （能跑，只是词表不统一）；没有 verified 的才是真问题——自称稳定却没有证据。
+      const certifiable = type === 'Case' || type === 'Blueprint'
+      const verified = Array.isArray(concept.verified) ? concept.verified : []
+      if (certifiable && status === 'confirmed' && verified.length) {
+        findings.push(
+          finding('WARN', 'W_LEGACY_STATUS', file, "status: 'confirmed' 是旧写法，改成 stable（verified 已是确认记录）；可跑 tools/blueprint/migrate-status.mjs --write"),
+        )
+      } else {
+        findings.push(finding('FAIL', 'E_STATUS', file, `未知 status: '${status}'（只允许 ${[...STATUS].join('/')}）`))
+      }
     }
   }
 

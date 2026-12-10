@@ -6,6 +6,9 @@
  */
 
 * { box-sizing: border-box; }
+/* [hidden] 必须真的隐藏：作者样式里的 display:flex 会盖掉浏览器默认的 display:none，
+   错误面板就曾因此一直挂着（审计截图里能看见）。 */
+[hidden] { display: none !important; }
 body {
   margin: 0;
   font-family: var(--sb-font);
@@ -64,8 +67,8 @@ main { display: flex; flex: 1; min-height: 0; }
   border-radius: var(--sb-radius-sm);
   font-size: var(--sb-fs-meta);
   font-weight: 600;
-  color: #fff;
-  background: var(--sb-accent);
+  color: var(--sb-on-accent);
+  background: var(--sb-accent-strong);
   text-transform: uppercase;
   letter-spacing: .04em;
 }
@@ -79,7 +82,7 @@ dl.frontmatter {
 }
 dl.frontmatter dt { color: var(--sb-muted); font-weight: 500; }
 dl.frontmatter dd { margin: 0; color: var(--sb-text-2); }
-dl.frontmatter a { color: var(--sb-accent); word-break: break-all; }
+dl.frontmatter a { color: var(--sb-link); word-break: break-all; }
 
 .tag {
   display: inline-block;
@@ -109,18 +112,19 @@ dl.frontmatter a { color: var(--sb-accent); word-break: break-all; }
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--sb-muted);
 }
-.badge.status-stable::before { background: #10b981; }
-.badge.status-draft::before { background: #f59e0b; }
+.badge.status-stable::before { background: var(--sb-ok); }
+.badge.status-draft::before { background: var(--sb-warn); }
 .badge.status-deprecated::before { background: var(--sb-muted); }
 .badge.trust-unverified::before { background: var(--sb-muted); }
-.badge.trust-machine-confirmed::before { background: #2563eb; }
-.badge.trust-human-reviewed::before { background: #6d28d9; }
-.badge.stale::before { background: #ef4444; }
-.badge.fresh::before { background: #10b981; }
+.badge.trust-machine-confirmed::before { background: var(--sb-info); }
+.badge.trust-human-reviewed::before { background: var(--sb-accent-strong); }
+.badge.stale::before { background: var(--sb-danger); }
+.badge.fresh::before { background: var(--sb-ok); }
 .badge.status-deprecated { text-decoration: line-through; }
 
 .sources-list { padding-left: 16px; margin: 0; }
 .sources-list li { margin: 1px 0; }
+.sources-list a { display: inline-block; min-height: var(--sb-target); line-height: var(--sb-target); }
 
 hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb-sp-3) 0; }
 
@@ -149,13 +153,34 @@ hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb
 #detail-body li { margin: 2px 0; }
 #detail-body table { border-collapse: collapse; margin: 8px 0; }
 #detail-body th, #detail-body td { border: 1px solid var(--sb-border-soft); padding: 4px 8px; font-size: var(--sb-fs-meta); }
-#detail-body a.internal, #detail-body a.external { color: var(--sb-accent); cursor: pointer; }
+#detail-body a.internal, #detail-body a.external { color: var(--sb-link); cursor: pointer; }
 #detail-body .figure { color: var(--sb-muted); font-size: var(--sb-fs-meta); }
 
 #detail-backlinks { margin-top: var(--sb-sp-4); }
 #detail-backlinks h2 { font-size: var(--sb-fs-body); color: var(--sb-text-2); margin-bottom: 6px; }
 #detail-backlinks ul { padding-left: 18px; }
-#detail-backlinks a { color: var(--sb-accent); cursor: pointer; }
+#detail-backlinks a { color: var(--sb-link); cursor: pointer; }
+
+/* ---- 图例：类型色要有一个看得见的说法，不然首屏只剩蓝底和名字 ---- */
+.legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sb-sp-2);
+  padding: 6px var(--sb-pad);
+  background: var(--sb-surface);
+  border-bottom: 1px solid var(--sb-border-soft);
+  font-size: var(--sb-fs-meta); color: var(--sb-text-2);
+  flex-shrink: 0;
+}
+.legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sb-type-other); }
+.legend-n { color: var(--sb-muted); font-variant-numeric: tabular-nums; }
+
+/* 长得像链接的按钮：被引用/相关条目要能 Tab 到，所以用 <button> 而不是无 href 的 <a> */
+.linklike {
+  background: none; border: 0; padding: 0; margin: 0; font: inherit;
+  color: var(--sb-link); cursor: pointer; text-align: left;
+  display: inline-flex; align-items: center; min-height: var(--sb-target);
+}
+.linklike:hover { text-decoration: underline; }
 
 /* ---- 面包屑 ---- */
 #crumbs {
@@ -170,8 +195,9 @@ hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb
   overflow-x: auto;
 }
 .crumb {
-  color: var(--sb-accent); white-space: nowrap; cursor: pointer;
-  border: 0; background: transparent; padding: 2px 4px;
+  color: var(--sb-link); white-space: nowrap; cursor: pointer;
+  display: inline-flex; align-items: center; min-height: var(--sb-target);
+  border: 0; background: transparent; padding: 0 6px;
   border-radius: var(--sb-radius-sm); font: inherit; font-size: var(--sb-fs-body);
 }
 .crumb:hover { background: var(--sb-surface-2); }
@@ -180,19 +206,26 @@ hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb
 
 /* ---- 树 ---- */
 .tree-svg { width: 100%; height: 100%; max-height: calc(100vh - 150px); }
-.tree-label { font-size: 15px; font-weight: 500; fill: var(--sb-on-color); pointer-events: none; letter-spacing: .02em; }
-.tag-label { font-size: var(--sb-fs-body); fill: var(--sb-on-color); }
-.sector { cursor: pointer; transition: fill-opacity .12s ease; }
+.tree-label { font-size: 16px; font-weight: 500; fill: var(--sb-on-color); pointer-events: none; letter-spacing: .02em; }
+.tag-label { font-size: 16px; fill: var(--sb-on-color); }
+/* 1440 宽下 SVG 大约缩到 0.75：16 单位 ≈ 12px，标签不再小到读不出来 */
+.sector {
+  cursor: pointer; transition: fill-opacity .12s ease;
+  /* 每条数据把自己的颜色写进 --c；没有就回落到品牌色。
+     不能在这里直接写 fill: var(--sb-accent)：样式表优先级高于 SVG 的 fill 属性，
+     会把 5 种类型色全盖成同一种蓝（重制第一版就犯了这错）。 */
+  fill: var(--c, var(--sb-accent));
+  stroke: var(--sb-surface); stroke-width: 1.2;
+}
 .sector:hover { fill-opacity: .62 !important; }
 .root-disc { fill: var(--sb-surface-2); cursor: pointer; }
 .root-count { font-size: 26px; font-weight: 700; fill: var(--sb-text); pointer-events: none; }
 .root-name { font-size: var(--sb-fs-meta); fill: var(--sb-muted); pointer-events: none; }
-.leaf-tick, .leaf-spoke { cursor: pointer; }
-.leaf-tick { stroke-width: 2; }
-.leaf-spoke { stroke-width: 1.2; opacity: .55; }
+.leaf-tick { cursor: pointer; }
+.leaf-tick { stroke: var(--c, var(--sb-muted)); stroke-width: 2; }
+.leaf-tick.sel { stroke: var(--sb-accent-strong); stroke-width: 4; }
 .leaf-tick:hover { stroke-width: 4; }
-.leaf-spoke:hover { stroke-width: 3; opacity: 1; }
-.leaf-tick.dim, .leaf-spoke.dim { opacity: .12; }
+.leaf-tick.dim { opacity: .12; }
 
 /* 悬停提示：跟着鼠标走，不挤占画布 */
 .tip {
@@ -206,7 +239,7 @@ hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb
   font-size: var(--sb-fs-meta);
   line-height: 1.45;
   pointer-events: none;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, .18);
+  box-shadow: var(--sb-shadow);
 }
 
 /* ---- 条目列表这一层（环上放不下标题，用列表读） ---- */
@@ -236,7 +269,29 @@ hr { border: none; border-top: 1px solid var(--sb-border-soft); margin: var(--sb
   min-width: 0;
 }
 .chip:hover { border-color: var(--sb-text-2); }
-.chip.on { border-color: var(--sb-accent); background: var(--sb-surface-2); }
+.chip { min-height: var(--sb-target); }
+/* #0ea5e9 对白只有 2.77:1，选中边框必须用 --sb-accent-strong（6.67:1） */
+.chip.on { border-color: var(--sb-accent-strong); box-shadow: inset 0 0 0 1px var(--sb-accent-strong); background: var(--sb-surface-2); }
 .chip.dim { opacity: .3; }
 .chip-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
 .chip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- 四种状态：默认 / 列表 / 无结果 / 错误 ----
+   状态不是"出错才想起来"的东西：空结果与渲染失败都要给一个能走下去的出口，
+   否则用户看到的就是一块白。 */
+.state-panel {
+  display: flex; flex-direction: column; align-items: center; gap: var(--sb-sp-2);
+  padding: 28px 16px; text-align: center; color: var(--sb-text-2); width: 100%;
+}
+.state-panel h2 { font-size: var(--sb-fs-title); color: var(--sb-text); margin: 0; font-weight: 600; }
+.state-panel p { margin: 0; color: var(--sb-muted); max-width: 44ch; line-height: 1.7; font-size: var(--sb-fs-body); }
+.state-panel .sb-btn { min-height: var(--sb-target); }
+.type-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--sb-muted); }
+#detail-error { margin-top: 12px; }
+.row-actions { display: flex; gap: var(--sb-sp-2); flex-wrap: wrap; justify-content: center; }
+
+/* 动效只解释状态变化；用户要求减少动态时一律关掉 */
+@media (prefers-reduced-motion: reduce) {
+  .sector, .leaf-tick, .leaf-spoke, .chip, .crumb, .badge { transition: none !important; }
+  * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}

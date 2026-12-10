@@ -7,24 +7,61 @@
  *   1. 在 DSH GUI 里，变量直接落到宿主的 --dsw-alias-* 上，于是跟随主题；
  *   2. 独立页面（发给别人 / 离线打开）里没有宿主变量，用兜底值；
  *      ?theme=dark 或 prefers-color-scheme 切到深色。
+ *
+ * 命名按语义角色，不按色值：text / muted / link / accent-strong / ring。
+ * 这样换主题只是同一组角色换取值，组件层不需要知道现在是明还是暗。
+ * 兜底值的对比度是算过的（WCAG 2.2 AA）：正文 ≥4.5，大字与图形 ≥3。
  */
 /* 宿主把 --dsw-alias-* 定义在 body 上（不是 :root），所以这层映射必须挂在 body，
    否则 var() 在 :root 里解析不到宿主的值，只会拿到兜底的浅色。 */
 body {
+  /* 表面 */
   --sb-bg: var(--dsw-alias-bg-base, #ffffff);
   --sb-surface: var(--dsw-alias-bg-layer-1, #ffffff);
   --sb-surface-2: var(--dsw-alias-bg-layer-2, #f5f5f6);
+  /* 文字：三级 */
   --sb-text: var(--dsw-alias-label-primary, #0f172a);
-  --sb-text-2: var(--dsw-alias-label-secondary, #475569);
-  --sb-muted: var(--dsw-alias-label-tertiary, #94a3b8);
-  --sb-border: var(--dsw-alias-border-l1, rgba(0,0,0,.08));
-  --sb-border-soft: var(--dsw-alias-border-l1, rgba(0,0,0,.05));
+  --sb-text-2: var(--dsw-alias-label-secondary, #334155);
+  --sb-muted: var(--dsw-alias-label-tertiary, #5b6b7f);
+  /* 强调：accent 只用于图形（扇区、进度条）；文字与填充底一律用 accent-strong，
+     因为 #0ea5e9 白底只有 2.77:1，放文字上一定不过 AA。 */
   --sb-accent: #0ea5e9;
-  --sb-danger: var(--dsw-alias-state-error-primary, #ef4444);
+  --sb-accent-strong: #0b5cad;
+  --sb-link: var(--sb-accent-strong);
+  --sb-on-accent: #ffffff;
+  /* 状态 */
+  --sb-ok: #047857;
+  --sb-warn: #b45309;
+  --sb-info: #1d4ed8;
+  --sb-danger: var(--dsw-alias-state-error-primary, #b91c1c);
+  /* 状态底色：徽标/点位的浅底。文字色仍用上面的状态色（都过了 4.5:1） */
+  --sb-soft: rgba(148, 163, 184, .16);
+  --sb-ok-soft: rgba(4, 120, 87, .12);
+  --sb-warn-soft: rgba(180, 83, 9, .14);
+  --sb-danger-soft: rgba(185, 28, 28, .12);
+  /* 信任层：人确认 / 机器确认 / 未核实。只做小徽标，文字色仍要求 4.5:1 */
+  --sb-tier-human: #6d28d9;
+  --sb-tier-machine: #1d4ed8;
+  --sb-tier-none: #475569;
+  --sb-tier-human-soft: rgba(109, 40, 217, .12);
+  --sb-tier-machine-soft: rgba(29, 78, 216, .12);
+  --sb-tier-none-soft: rgba(148, 163, 184, .16);
+  /* 边框与焦点 */
+  --sb-border: var(--dsw-alias-border-l1, rgba(0, 0, 0, .12));
+  --sb-border-soft: var(--dsw-alias-border-l1, rgba(0, 0, 0, .06));
+  --sb-ring: #0b5cad;
+  --sb-shadow: 0 2px 8px rgba(15, 23, 42, .16);
   --sb-radius: 10px;
   --sb-radius-sm: 7px;
   --sb-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --sb-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* 类型色：只做图例/色块，不做正文文字（所以不要求 4.5:1） */
+  --sb-type-fact: #0ea5e9;
+  --sb-type-procedure: #14b8a6;
+  --sb-type-constraint: #be123c;
+  --sb-type-decision: #7c3aed;
+  --sb-type-preference: #be185d;
+  --sb-type-other: #64748b;
   /* 落在彩色扇区上的文字：浅色主题用深字，深色主题用亮字 */
   --sb-on-color: #0f172a;
 }
@@ -37,10 +74,29 @@ body[data-theme="dark"] {
   --sb-surface: #232324;
   --sb-surface-2: #2b2b2d;
   --sb-text: #f9fafb;
-  --sb-text-2: #c9c9cc;
-  --sb-muted: #8f8f93;
-  --sb-border: rgba(255, 255, 255, .10);
-  --sb-border-soft: rgba(255, 255, 255, .06);
+  --sb-text-2: #d4d4d8;
+  --sb-muted: #b4b4b9;
+  --sb-accent-strong: #0b5cad;
+  --sb-link: #7dd3fc;
+  --sb-on-accent: #ffffff;
+  --sb-ok: #34d399;
+  --sb-warn: #fbbf24;
+  --sb-info: #60a5fa;
+  --sb-danger: #f87171;
+  --sb-soft: rgba(255, 255, 255, .08);
+  --sb-ok-soft: rgba(52, 211, 153, .16);
+  --sb-warn-soft: rgba(251, 191, 36, .16);
+  --sb-danger-soft: rgba(248, 113, 113, .14);
+  --sb-tier-human: #c4b5fd;
+  --sb-tier-machine: #93c5fd;
+  --sb-tier-none: #b4b4b9;
+  --sb-tier-human-soft: rgba(196, 181, 253, .16);
+  --sb-tier-machine-soft: rgba(147, 197, 253, .16);
+  --sb-tier-none-soft: rgba(255, 255, 255, .08);
+  --sb-border: rgba(255, 255, 255, .14);
+  --sb-border-soft: rgba(255, 255, 255, .08);
+  --sb-ring: #7dd3fc;
+  --sb-shadow: 0 2px 8px rgba(0, 0, 0, .5);
 }
 
 /* ---------- 组件层：三处界面共用同一套写法 ---------- */
@@ -53,17 +109,22 @@ body {
   --sb-pad: 12px;
   --sb-gap: 10px;
   --sb-card-pad: 10px 12px;
-  --sb-fs-meta: 11px;
+  /* 字号刻度：11px 的元信息在 12.5px 正文旁边太碎，抬到 12 */
+  --sb-fs-meta: 12px;
   --sb-fs-body: 12.5px;
+  /* 分区标题比正文高一档：11px 标题配 12px 正文时，层级只差 1px，读起来像同一层 */
+  --sb-fs-sect: 13px;
   --sb-fs-title: 14px;
   --sb-fs-kpi: 16px;
   --sb-ctl-h: 28px;
-  --sb-focus: 2px solid var(--sb-accent);
+  /* 目标尺寸下限（WCAG 2.2 AA 2.5.8）：可点区域不到这个数就补内边距 */
+  --sb-target: 24px;
+  --sb-focus: 2px solid var(--sb-ring);
 }
 
 .sb-muted { color: var(--sb-muted); font-size: var(--sb-fs-meta); }
 .sb-title { font-size: var(--sb-fs-title); font-weight: 600; margin: 0; color: var(--sb-text); }
-.sb-sect { font-size: var(--sb-fs-body); font-weight: 600; color: var(--sb-text-2); margin: var(--sb-sp-3) 0 var(--sb-sp-2); }
+.sb-sect { font-size: var(--sb-fs-sect); font-weight: 600; color: var(--sb-text); margin: var(--sb-sp-3) 0 var(--sb-sp-2); }
 
 .sb-btn {
   display: inline-flex; align-items: center; gap: var(--sb-sp-1);
@@ -76,7 +137,7 @@ body {
 .sb-btn[disabled] { opacity: .55; cursor: default; }
 .sb-btn-quiet { border-color: transparent; background: transparent; color: var(--sb-text-2); }
 .sb-btn-quiet:hover { background: var(--sb-surface-2); border-color: transparent; }
-.sb-btn-primary { background: var(--sb-accent); border-color: var(--sb-accent); color: #fff; }
+.sb-btn-primary { background: var(--sb-accent-strong); border-color: var(--sb-accent-strong); color: var(--sb-on-accent); }
 .sb-btn-primary:hover { filter: brightness(1.05); }
 
 .sb-input {
@@ -113,7 +174,19 @@ body {
 
 .sb-empty { color: var(--sb-muted); font-size: var(--sb-fs-body); line-height: 1.7; }
 
-/* 焦点：三处界面同一条规则 */
-:is(.sb-btn, .sb-input, .sb-card a, summary, [tabindex]):focus-visible {
+/* 焦点：一条规则覆盖所有可交互元素，而不是逐个组件补。
+   缺了它，键盘用户走到没有焦点环的元素上就等于走进盲区。 */
+:where(a[href], button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
   outline: var(--sb-focus); outline-offset: 2px; border-radius: var(--sb-radius-sm);
 }
+/* 已经被点过的鼠标焦点不画环：焦点环是给键盘的，不是装饰 */
+:focus:not(:focus-visible) { outline: none; }
+
+/* 只在视觉上隐藏、但读屏还能读（跳过导航的入口要用） */
+.sb-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  /* 跳过链接也是链接：不写 color 会拿到浏览器默认蓝，在深色底上只有 1.9:1 */
+  color: var(--sb-text); background: var(--sb-surface);
+}
+.sb-sr:focus { position: static; width: auto; height: auto; margin: 0; clip: auto; white-space: normal; display: inline-block; padding: 6px 10px; }

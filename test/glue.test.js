@@ -5,11 +5,39 @@ import os from 'node:os'
 import path from 'node:path'
 import { apply, inject, readConfig } from '../index.js'
 
+// blueprint lint 的最小合法案例：不依赖本机 ~/okf-lib，CI 里也能跑
+const CASE_FIXTURE = `---
+type: Case
+title: 案例 a
+family: f
+status: draft
+source: { kind: paper, resource: https://example.org/a, verifiability: public }
+envelope: { wall_clock: 1h }
+parts:
+  - id: p
+    role: source-inventory
+    impl: { human: 1 }
+    implements:
+      - { kind: data, item: 清单 a, at: inventory/a.md, contract: "收 源码 → 给 清单", swap: "可替换: 人工 / 脚本" }
+failures:
+  - { where: p, symptom: 坏, cause: 因, detection: 怎么发现, cost: 代价 }
+checks:
+  - { claim: x, criterion: "n >= 1", how: manual }
+sources: [ { id: s1, resource: https://example.org/a } ]
+---
+
+正文[^s1]
+
+[^s1]: https://example.org/a
+`
+
 // 这一层不测蒸馏质量，只测"接线接上了没有"：注册一次、子命令分发、错误不外抛。
-function fakeCtx({ text = '{"claims":[]}' } = {}) {
+function fakeCtx({ text = '{"claims":[]}', withTools = false } = {}) {
   const registered = []
+  const tools = []
   const sections = []
   const ctx = {
+    ...(withTools ? { tools: { register: (t) => tools.push(t) } } : {}),
     effect: (fn) => {
       fn()
     },
@@ -33,18 +61,61 @@ function fakeCtx({ text = '{"claims":[]}' } = {}) {
       },
     },
   }
-  return { ctx, registered, sections }
+  return { ctx, registered, tools, sections }
 }
 
 test('声明依赖的命令与模型服务', () => {
-  assert.deepEqual(inject, ['commands', 'llm', 'systemPrompt'])
+  // tools 是后加的：模型要能发现和调用只读工具组（docs/tool-contracts.md）
+  assert.deepEqual(inject, ['commands', 'llm', 'systemPrompt', 'tools'])
 })
 
-test('注册且只注册一个命令', () => {
+test('注册十三个工具：读 6 + 写 7，一动词一工具（不是 action 大工具）', () => {
+  const { ctx, tools } = fakeCtx({ withTools: true })
+  apply(ctx, { bundleDir: fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-glue-')) })
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'scribe_ask',
+    'scribe_build',
+    'scribe_case',
+    'scribe_check',
+    'scribe_confirm',
+    'scribe_fill',
+    'scribe_lint',
+    'scribe_list',
+    'scribe_plan',
+    'scribe_project',
+    'scribe_report',
+    'scribe_show',
+    'scribe_verify',
+  ])
+  for (const t of tools) {
+    assert.equal(t.parameters.type, 'object')
+    assert.equal(typeof t.execute, 'function')
+    assert.equal(typeof t.output.render, 'function')
+  }
+})
+
+test('注册两个命令：scribe 与 blueprint', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, { bundleDir: fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-glue-')) })
-  assert.equal(registered.length, 1)
-  assert.equal(registered[0].name, 'scribe')
+  assert.deepEqual(
+    registered.map((r) => r.name),
+    ['scribe', 'blueprint'],
+  )
+})
+
+test('blueprint 命令：未知子命令给错误，lint 能跑', async () => {
+  // 给一份临时库，别落到本机 ~/okf-lib：CI 上没有这个目录
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-lib-'))
+  fs.mkdirSync(path.join(lib, 'packs', 'demo', 'cases'), { recursive: true })
+  fs.writeFileSync(path.join(lib, 'packs', 'demo', 'cases', 'case-a.md'), CASE_FIXTURE)
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, { bundleDir: fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-glue-')), libraryDir: lib })
+  const bp = registered.find((r) => r.name === 'blueprint')
+  const bad = await bp.handler({ agent: {}, rawInput: 'nonsense' })
+  assert.equal(bad.kind, 'error')
+  const ok = await bp.handler({ agent: {}, rawInput: 'lint' })
+  assert.equal(ok.kind, 'success', ok.text)
+  assert.match(ok.text, /通过|0 FAIL/)
 })
 
 test('未知子命令给错误，不抛', async () => {
@@ -156,7 +227,8 @@ test('自动触发：一轮结束后排空闲计时器，到点真的跑一次',
   try {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-auto-'))
     const { ctx, emit } = ctxWithAgents()
-    apply(ctx, { auto: true, bundleDir: dir, idleMinutes: 1, provider: 'p', model: 'm' })
+    // libraryDir 也要给临时目录：默认库是 ~/okf-lib，沙箱只读时锁文件写不进去（EROFS）
+    apply(ctx, { auto: true, bundleDir: dir, libraryDir: dir, idleMinutes: 1, provider: 'p', model: 'm' })
     const session = {
       id: 's1',
       header: { cwd: dir, delegationDepth: 0 },
@@ -249,7 +321,7 @@ test('status 报今日 token 与上限', async () => {
   const { addUsage } = await import('../src/usage.js')
   addUsage(dir, { calls: 2, inputTokens: 1200, outputTokens: 300 })
   const { ctx, registered } = fakeCtx()
-  apply(ctx, { bundleDir: dir, maxTokensPerDay: 5000 })
+  apply(ctx, { bundleDir: dir, libraryDir: dir, maxTokensPerDay: 5000 })
   const r = await registered[0].handler({ agent: {}, rawInput: 'status' })
   assert.match(r.text, /今日 token 1\.5k（上限 5\.0k）/)
   assert.match(r.text, /deepseek-account\/deepseek-flash/)
@@ -273,7 +345,7 @@ test('今日预算用完：直接拒绝，不去花下一次的钱', async () =>
     },
   }
   const registered = []
-  apply(ctx, { bundleDir: dir, maxTokensPerDay: 5000 })
+  apply(ctx, { bundleDir: dir, libraryDir: dir, maxTokensPerDay: 5000 })
   const agent = {
     session: {
       id: 'S1',
@@ -286,4 +358,43 @@ test('今日预算用完：直接拒绝，不去花下一次的钱', async () =>
   assert.match(r.text, /今日额度已用完（5\.0k\/5\.0k/)
   assert.match(r.text, /侧边栏/)
   assert.equal(called, 0, '一次模型调用都不该发生')
+})
+
+test('blueprint 命令：按族在库里找包，不再把会话产出目录当 --pack', async () => {
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-lib-'))
+  const pack = path.join(lib, 'packs', 'demo')
+  fs.mkdirSync(path.join(pack, 'cases'), { recursive: true })
+  fs.writeFileSync(path.join(pack, 'index.md'), '---\ntitle: demo\nokf_version: "0.3"\n---\n\n# demo\n')
+  const CASE = (id) => `---
+type: Case
+title: 案例 ${id}
+family: legacy
+status: draft
+source: { kind: paper, resource: https://example.org/${id}, verifiability: public }
+envelope: { wall_clock: 1h }
+parts:
+  - id: ${id}
+    role: source-inventory
+    impl: { human: 1 }
+failures:
+  - { where: ${id}, symptom: 坏, cause: 因, detection: 怎么发现, cost: 代价 }
+checks:
+  - { claim: x, criterion: "n >= 1", how: manual }
+sources: [ { id: s1, resource: https://example.org/${id} } ]
+---
+`
+  fs.writeFileSync(path.join(pack, 'cases', 'c1.md'), CASE('c1'))
+  fs.writeFileSync(path.join(pack, 'cases', 'c2.md'), CASE('c2'))
+
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, { libraryDir: lib, bundleDir: fs.mkdtempSync(path.join(os.tmpdir(), 'scribe-glue-')) })
+  const bp = registered.find((r) => r.name === 'blueprint')
+
+  const ok = await bp.handler({ agent: {}, rawInput: 'build --family legacy' })
+  assert.equal(ok.kind, 'success', ok.text)
+  assert.match(ok.text, /source-inventory/, '草稿表里应有从案例并出来的槽')
+
+  const missing = await bp.handler({ agent: {}, rawInput: 'build --family nope' })
+  assert.equal(missing.kind, 'error')
+  assert.match(missing.text, /库里没有族 nope/)
 })
