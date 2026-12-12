@@ -1,7 +1,6 @@
 {
-  "name": "dsh-scribe",
+  "name": "@lime634/dsh-scribe",
   "version": "0.2.1",
-  "private": true,
   "type": "module",
   "description": "DeepSeek Harness plugin: distill conversations and documents into OKF knowledge packs with verbatim quotes, immutable concept history, lexical and optional semantic retrieval, and panel, dashboard, and tree views.",
   "keywords": [
@@ -61,5 +60,8 @@
       ]
     }
   },
-  "icon": "./icon.svg"
+  "icon": "./icon.svg",
+  "publishConfig": {
+    "access": "public"
+  }
 }

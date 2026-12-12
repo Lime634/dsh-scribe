@@ -494,7 +494,16 @@ node tools/blueprint/export.mjs --blueprint <文件> [--out <文件>]
 
 ## 安装
 
-仓库根目录就是插件包：`package.json` 声明入口，`cordis.patch.yml` 带默认配置，插件作为 bundle 装入 DSH profile。发布用的 tarball 由 `npm pack` 生成，只含运行所需文件。
+已发布到 npm：[`@lime634/dsh-scribe`](https://www.npmjs.com/package/@lime634/dsh-scribe)。在 DSH 中打开「插件 → 安装」，使用以下任一地址：
+
+| 方式 | 地址 | 适合 |
+|---|---|---|
+| npm 包 | `@lime634/dsh-scribe@0.2.1` | 常规安装；升级走 registry |
+| Git 提交 | `github:Lime634/dsh-scribe#<commit SHA>` | 钉在某个提交 |
+| Release tarball | `file:/绝对路径/lime634-dsh-scribe-<版本>.tgz` | 离线或内网 |
+| 本地目录 | `link:/path/to/dsh-scribe` | 改代码调试 |
+
+仓库根目录就是插件包：`package.json` 声明入口，`cordis.patch.yml` 带默认配置，插件作为 bundle 装入 DSH profile。Release 页的 `lime634-dsh-scribe-<版本>.tgz` 由 `npm pack` 生成，只含运行所需文件。安装后右侧边栏会出现「知识库」面板。
 
 ## 开发
 

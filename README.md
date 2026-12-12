@@ -494,7 +494,16 @@ The plugin declares `commands`, `llm`, `systemPrompt`, and `tools`; `webServer` 
 
 ## Install
 
-The repository root is the plugin package: `package.json` declares the entry point, `cordis.patch.yml` carries the default configuration, and the plugin is installed into a DSH profile as a bundle. The release tarball is produced by `npm pack` and contains only runtime files.
+The package is published to npm as [`@lime634/dsh-scribe`](https://www.npmjs.com/package/@lime634/dsh-scribe). In DSH, open **Plugins → Install** and use one of these addresses:
+
+| Method | Address | Good for |
+|---|---|---|
+| npm package | `@lime634/dsh-scribe@0.2.1` | The usual case; updates through the registry |
+| Git commit | `github:Lime634/dsh-scribe#<commit SHA>` | Pinning to a specific commit |
+| Release tarball | `file:/absolute/path/lime634-dsh-scribe-<version>.tgz` | Offline or intranet |
+| Local directory | `link:/path/to/dsh-scribe` | Editing the code |
+
+The repository root is the plugin package: `package.json` declares the entry point, `cordis.patch.yml` carries the default configuration, and the plugin installs into a DSH profile as a bundle. The `lime634-dsh-scribe-<version>.tgz` on the Releases page is produced by `npm pack` and contains only runtime files. After installation, the **Knowledge** panel appears in the right sidebar.
 
 ## Development
 
